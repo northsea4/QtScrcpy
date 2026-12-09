@@ -224,6 +224,10 @@
         <translation>渲染过期视频帧</translation>
     </message>
     <message>
+        <source>Auto-discover wireless debugging devices (mDNS)</source>
+        <translation>自动发现无线调试设备 (mDNS)</translation>
+    </message>
+    <message>
         <source>Software OpenGL</source>
         <translation>软件 OpenGL</translation>
     </message>

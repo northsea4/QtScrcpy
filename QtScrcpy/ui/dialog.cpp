@@ -563,6 +563,9 @@ void Dialog::initAdvancedConfigUi(QWidget *parent)
     m_configRenderExpiredCheck = new QCheckBox(tr("Render expired video frames"), group);
     layout->addRow(m_configRenderExpiredCheck);
 
+    m_configAutoDiscoverWirelessCheck = new QCheckBox(tr("Auto-discover wireless debugging devices (mDNS)"), group);
+    layout->addRow(m_configAutoDiscoverWirelessCheck);
+
     m_configOpenGlBox = new QComboBox(group);
     m_configOpenGlBox->addItem(tr("Automatic"), -1);
     m_configOpenGlBox->addItem(tr("Software OpenGL"), 0);
@@ -628,6 +631,7 @@ void Dialog::loadAdvancedConfig()
     m_configPushPathEdit->setText(config.getPushFilePath());
     m_configMaxFpsSpin->setValue(qBound(0, config.getMaxFps(), m_configMaxFpsSpin->maximum()));
     m_configRenderExpiredCheck->setChecked(config.getRenderExpiredFrames() != 0);
+    m_configAutoDiscoverWirelessCheck->setChecked(config.getAutoDiscoverWireless());
     m_configOpenGlBox->setCurrentIndex(qMax(0, m_configOpenGlBox->findData(config.getDesktopOpenGL())));
     m_configServerPathEdit->setText(config.getServerPath());
     m_configAdbPathEdit->setText(config.getAdbPath());
@@ -649,6 +653,7 @@ void Dialog::saveAdvancedConfig()
     values.insert("PushFilePath", pushPath);
     values.insert("MaxFps", m_configMaxFpsSpin->value());
     values.insert("RenderExpiredFrames", m_configRenderExpiredCheck->isChecked() ? 1 : 0);
+    values.insert("AutoDiscoverWireless", m_configAutoDiscoverWirelessCheck->isChecked() ? 1 : 0);
     values.insert("UseDesktopOpenGL", m_configOpenGlBox->currentData());
     values.insert("ServerPath", m_configServerPathEdit->text().trimmed());
     values.insert("AdbPath", m_configAdbPathEdit->text().trimmed());
@@ -661,6 +666,17 @@ void Dialog::saveAdvancedConfig()
         return;
     }
     m_configPushPathEdit->setText(pushPath);
+    if (m_configAutoDiscoverWirelessCheck->isChecked()) {
+        m_mdnsFailedEndpoints.clear();
+        m_mdnsManualDisconnected.clear();
+        discoverMdnsDevices();
+    } else {
+        m_pendingMdnsEndpoints.clear();
+        m_currentMdnsEndpoint.clear();
+        if (m_mdnsAdb.isRuning()) {
+            m_mdnsAdb.kill();
+        }
+    }
     QMessageBox::information(this, tr("Configuration saved"),
                              tr("The settings were saved to config.ini. Restart QtScrcpy for all changes to take effect."));
 }
@@ -905,6 +921,9 @@ void Dialog::on_updateDevice_clicked()
 
 void Dialog::discoverMdnsDevices()
 {
+    if (!Config::getInstance().getAutoDiscoverWireless()) {
+        return;
+    }
     if (m_mdnsAdb.isRuning() || !m_pendingMdnsEndpoints.isEmpty()) {
         return;
     }

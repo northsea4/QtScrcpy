@@ -35,6 +35,9 @@
 #define COMMON_RENDER_EXPIRED_FRAMES_KEY "RenderExpiredFrames"
 #define COMMON_RENDER_EXPIRED_FRAMES_DEF 0
 
+#define COMMON_AUTO_DISCOVER_WIRELESS_KEY "AutoDiscoverWireless"
+#define COMMON_AUTO_DISCOVER_WIRELESS_DEF 1
+
 #define COMMON_ADB_PATH_KEY "AdbPath"
 #define COMMON_ADB_PATH_DEF ""
 
@@ -201,6 +204,7 @@ void Config::initializeConfig()
             defaults.setValue(COMMON_PUSHFILE_KEY, COMMON_PUSHFILE_DEF);
             defaults.setValue(COMMON_MAX_FPS_KEY, COMMON_MAX_FPS_DEF);
             defaults.setValue(COMMON_RENDER_EXPIRED_FRAMES_KEY, COMMON_RENDER_EXPIRED_FRAMES_DEF);
+            defaults.setValue(COMMON_AUTO_DISCOVER_WIRELESS_KEY, COMMON_AUTO_DISCOVER_WIRELESS_DEF);
             defaults.setValue(COMMON_DESKTOP_OPENGL_KEY, COMMON_DESKTOP_OPENGL_DEF);
             defaults.setValue(COMMON_SERVER_PATH_KEY, COMMON_SERVER_PATH_DEF);
             defaults.setValue(COMMON_ADB_PATH_KEY, COMMON_ADB_PATH_DEF);
@@ -395,6 +399,15 @@ int Config::getRenderExpiredFrames()
     renderExpiredFrames = m_settings->value(COMMON_RENDER_EXPIRED_FRAMES_KEY, COMMON_RENDER_EXPIRED_FRAMES_DEF).toInt();
     m_settings->endGroup();
     return renderExpiredFrames;
+}
+
+bool Config::getAutoDiscoverWireless()
+{
+    bool enabled = true;
+    m_settings->beginGroup(GROUP_COMMON);
+    enabled = m_settings->value(COMMON_AUTO_DISCOVER_WIRELESS_KEY, COMMON_AUTO_DISCOVER_WIRELESS_DEF).toInt() != 0;
+    m_settings->endGroup();
+    return enabled;
 }
 
 QString Config::getPushFilePath()

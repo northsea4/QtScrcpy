@@ -59,6 +59,7 @@ public:
     int getDesktopOpenGL();
     int getSkin();
     int getRenderExpiredFrames();
+    bool getAutoDiscoverWireless();
     QString getPushFilePath();
     QString getServerPath();
     QString getAdbPath();
