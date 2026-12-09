@@ -6,7 +6,10 @@
 #include <QMessageBox>
 #include <QMenu>
 #include <QSystemTrayIcon>
+#include <QHash>
 #include <QListWidget>
+#include <QSet>
+#include <QStringList>
 #include <QTimer>
 
 
@@ -110,6 +113,8 @@ private:
 
     void showPortEditMenu(const QPoint &pos);
     void syncPresetLevelToUi();
+    void discoverMdnsDevices();
+    void connectNextMdnsEndpoint();
 
 protected:
     void closeEvent(QCloseEvent *event);
@@ -117,6 +122,14 @@ protected:
 private:
     Ui::Widget *ui;
     qsc::AdbProcess m_adb;
+    qsc::AdbProcess m_mdnsAdb;
+    QSet<QString> m_connectedSerials;
+    QStringList m_pendingMdnsEndpoints;
+    QString m_currentMdnsEndpoint;
+    QHash<QString, qint64> m_mdnsFailedEndpoints;
+    QSet<QString> m_mdnsManualDisconnected;
+    bool m_mdnsConnectedAny = false;
+    bool m_skipNextMdnsDiscovery = false;
     QSystemTrayIcon *m_hideIcon;
     QGroupBox *m_advancedDisplayGroup = nullptr;
     QComboBox *m_configLanguageBox = nullptr;
