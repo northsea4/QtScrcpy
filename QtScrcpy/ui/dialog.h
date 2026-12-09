@@ -115,6 +115,8 @@ private:
     void syncPresetLevelToUi();
     void discoverMdnsDevices();
     void connectNextMdnsEndpoint();
+    void stopMdnsDiscovery();
+    void scheduleDevicesRefreshAfterMdns();
 
 protected:
     void closeEvent(QCloseEvent *event);
@@ -123,13 +125,15 @@ private:
     Ui::Widget *ui;
     qsc::AdbProcess m_adb;
     qsc::AdbProcess m_mdnsAdb;
-    QSet<QString> m_connectedSerials;
+    QTimer m_mdnsTimeoutTimer;
+    QSet<QString> m_adbKnownSerials;
     QStringList m_pendingMdnsEndpoints;
     QString m_currentMdnsEndpoint;
     QHash<QString, qint64> m_mdnsFailedEndpoints;
     QSet<QString> m_mdnsManualDisconnected;
     bool m_mdnsConnectedAny = false;
     bool m_skipNextMdnsDiscovery = false;
+    bool m_pendingDevicesRefreshAfterMdns = false;
     QSystemTrayIcon *m_hideIcon;
     QGroupBox *m_advancedDisplayGroup = nullptr;
     QComboBox *m_configLanguageBox = nullptr;

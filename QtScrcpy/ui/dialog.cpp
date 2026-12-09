@@ -144,11 +144,16 @@ Dialog::Dialog(QWidget *parent) : QWidget(parent), ui(new Ui::Widget)
             break;
         case qsc::AdbProcess::AER_ERROR_EXEC:
             //log = m_adb.getErrorOut();
+            if (args.contains("devices")) {
+                m_skipNextMdnsDiscovery = false;
+            }
             if (args.contains("ifconfig") && args.contains("wlan0")) {
                 getIPbyIp();
             }
             break;
         case qsc::AdbProcess::AER_ERROR_MISSING_BINARY:
+            m_skipNextMdnsDiscovery = false;
+            m_pendingDevicesRefreshAfterMdns = false;
             log = "adb not found";
             break;
         case qsc::AdbProcess::AER_SUCCESS_EXEC:
@@ -157,11 +162,23 @@ Dialog::Dialog(QWidget *parent) : QWidget(parent), ui(new Ui::Widget)
                 QStringList devices = m_adb.getDevicesSerialFromStdOut();
                 ui->serialBox->clear();
                 ui->connectedPhoneList->clear();
-                m_connectedSerials.clear();
+                m_adbKnownSerials.clear();
                 for (auto &item : devices) {
-                    m_connectedSerials.insert(item);
+                    m_adbKnownSerials.insert(item);
                     ui->serialBox->addItem(item);
                     ui->connectedPhoneList->addItem(Config::getInstance().getNickName(item) + "-" + item);
+                }
+                static const QRegularExpression deviceLineRe(QStringLiteral("([^\\r\\n\\t]+)\\t(\\S+)"));
+                const QString headerPrefix = QStringLiteral("List of devices attached");
+                QRegularExpressionMatchIterator devIt = deviceLineRe.globalMatch(m_adb.getStdOut());
+                while (devIt.hasNext()) {
+                    QString listedSerial = devIt.next().captured(1).trimmed();
+                    if (listedSerial.startsWith(headerPrefix)) {
+                        listedSerial = listedSerial.mid(headerPrefix.size()).trimmed();
+                    }
+                    if (!listedSerial.isEmpty()) {
+                        m_adbKnownSerials.insert(listedSerial);
+                    }
                 }
                 if (m_skipNextMdnsDiscovery) {
                     m_skipNextMdnsDiscovery = false;
@@ -195,35 +212,90 @@ Dialog::Dialog(QWidget *parent) : QWidget(parent), ui(new Ui::Widget)
         if (!log.isEmpty()) {
             outLog(log, newLine);
         }
+        if ((processResult == qsc::AdbProcess::AER_SUCCESS_EXEC
+             || processResult == qsc::AdbProcess::AER_ERROR_EXEC)
+            && m_pendingDevicesRefreshAfterMdns) {
+            m_pendingDevicesRefreshAfterMdns = false;
+            scheduleDevicesRefreshAfterMdns();
+        }
+    });
+
+    m_mdnsTimeoutTimer.setSingleShot(true);
+    connect(&m_mdnsTimeoutTimer, &QTimer::timeout, this, [this]() {
+        if (m_mdnsAdb.isRuning()) {
+            qWarning() << "mdns adb command timed out:" << m_mdnsAdb.arguments() << m_currentMdnsEndpoint;
+            m_mdnsAdb.kill();
+        }
     });
 
     connect(&m_mdnsAdb, &qsc::AdbProcess::adbProcessResult, this, [this](qsc::AdbProcess::ADB_EXEC_RESULT processResult) {
+        if (processResult == qsc::AdbProcess::AER_ERROR_MISSING_BINARY) {
+            stopMdnsDiscovery();
+            return;
+        }
         if (processResult != qsc::AdbProcess::AER_SUCCESS_EXEC
             && processResult != qsc::AdbProcess::AER_ERROR_EXEC) {
             return;
         }
+        m_mdnsTimeoutTimer.stop();
 
         const QStringList args = m_mdnsAdb.arguments();
         if (args.size() >= 2 && args[0] == "mdns" && args[1] == "services") {
-            if (processResult != qsc::AdbProcess::AER_SUCCESS_EXEC) {
+            if (processResult != qsc::AdbProcess::AER_SUCCESS_EXEC
+                || !Config::getInstance().getAutoDiscoverWireless()) {
                 return;
             }
 
             static const QRegularExpression mdnsRe(
-                QStringLiteral("_adb-tls-connect\\._tcp\\.?\\s+((?:\\d{1,3}\\.){3}\\d{1,3}:\\d{1,5}|\\[[0-9a-fA-F:]+\\]:\\d{1,5})"));
-            QSet<QString> discoveredNow;
+                QStringLiteral("(?:([A-Za-z0-9._-]+)[ \\t]+)?_adb-tls-connect\\._tcp\\.?[ \\t]+((?:\\d{1,3}\\.){3}\\d{1,3}:\\d{1,5}|\\[[0-9a-fA-F:]+\\]:\\d{1,5})"));
+            QHash<QString, QString> discoveredNow;
             QRegularExpressionMatchIterator it = mdnsRe.globalMatch(m_mdnsAdb.getStdOut());
             while (it.hasNext()) {
-                const QString endpoint = it.next().captured(1).trimmed();
+                const QRegularExpressionMatch match = it.next();
+                QString instanceName = match.captured(1).trimmed();
+                const int adbIdx = instanceName.indexOf(QStringLiteral("adb-"));
+                if (adbIdx > 0) {
+                    instanceName = instanceName.mid(adbIdx);
+                }
+                const QString endpoint = match.captured(2).trimmed();
                 if (!endpoint.isEmpty()
                     && !endpoint.startsWith(QStringLiteral("127."))
                     && !endpoint.startsWith(QStringLiteral("0.0.0.0:"))) {
-                    discoveredNow.insert(endpoint);
+                    discoveredNow.insert(endpoint, instanceName);
                 }
             }
 
+            auto matchesSerialSet = [](const QString &endpoint, const QString &instanceName, const QSet<QString> &serialSet) {
+                if (serialSet.contains(endpoint)) {
+                    return true;
+                }
+                if (!instanceName.isEmpty()) {
+                    const QString mdnsSerial = instanceName + QStringLiteral("._adb-tls-connect._tcp");
+                    if (serialSet.contains(mdnsSerial) || serialSet.contains(mdnsSerial + QStringLiteral("."))) {
+                        return true;
+                    }
+                }
+                return false;
+            };
+
             for (auto manualIt = m_mdnsManualDisconnected.begin(); manualIt != m_mdnsManualDisconnected.end();) {
-                if (!discoveredNow.contains(*manualIt)) {
+                bool stillDiscovered = false;
+                for (auto discIt = discoveredNow.cbegin(); discIt != discoveredNow.cend(); ++discIt) {
+                    const QString &endpoint = discIt.key();
+                    const QString &instanceName = discIt.value();
+                    if (*manualIt == endpoint) {
+                        stillDiscovered = true;
+                        break;
+                    }
+                    if (!instanceName.isEmpty()) {
+                        const QString mdnsSerial = instanceName + QStringLiteral("._adb-tls-connect._tcp");
+                        if (*manualIt == mdnsSerial || *manualIt == mdnsSerial + QStringLiteral(".")) {
+                            stillDiscovered = true;
+                            break;
+                        }
+                    }
+                }
+                if (!stillDiscovered) {
                     manualIt = m_mdnsManualDisconnected.erase(manualIt);
                 } else {
                     ++manualIt;
@@ -232,8 +304,11 @@ Dialog::Dialog(QWidget *parent) : QWidget(parent), ui(new Ui::Widget)
 
             const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
             const qint64 retryCooldownMs = 60000;
-            for (const QString &endpoint : discoveredNow) {
-                if (m_connectedSerials.contains(endpoint) || m_mdnsManualDisconnected.contains(endpoint)) {
+            for (auto discIt = discoveredNow.cbegin(); discIt != discoveredNow.cend(); ++discIt) {
+                const QString &endpoint = discIt.key();
+                const QString &instanceName = discIt.value();
+                if (matchesSerialSet(endpoint, instanceName, m_adbKnownSerials)
+                    || matchesSerialSet(endpoint, instanceName, m_mdnsManualDisconnected)) {
                     continue;
                 }
                 const auto failIt = m_mdnsFailedEndpoints.constFind(endpoint);
@@ -257,7 +332,10 @@ Dialog::Dialog(QWidget *parent) : QWidget(parent), ui(new Ui::Widget)
             m_currentMdnsEndpoint.clear();
 
             const QString output = (m_mdnsAdb.getStdOut() + QStringLiteral(" ") + m_mdnsAdb.getErrorOut()).trimmed();
+            const bool alreadyConnected = (processResult == qsc::AdbProcess::AER_SUCCESS_EXEC)
+                && output.contains(QStringLiteral("already connected to"), Qt::CaseInsensitive);
             const bool connected = (processResult == qsc::AdbProcess::AER_SUCCESS_EXEC)
+                && !alreadyConnected
                 && output.contains(QStringLiteral("connected to"), Qt::CaseInsensitive)
                 && !output.contains(QStringLiteral("failed"), Qt::CaseInsensitive)
                 && !output.contains(QStringLiteral("cannot"), Qt::CaseInsensitive)
@@ -278,12 +356,7 @@ Dialog::Dialog(QWidget *parent) : QWidget(parent), ui(new Ui::Widget)
                 connectNextMdnsEndpoint();
             } else if (m_mdnsConnectedAny) {
                 m_mdnsConnectedAny = false;
-                QTimer::singleShot(0, this, [this]() {
-                    if (!m_adb.isRuning()) {
-                        m_skipNextMdnsDiscovery = true;
-                        m_adb.execute("", QStringList() << "devices");
-                    }
-                });
+                scheduleDevicesRefreshAfterMdns();
             }
         }
     });
@@ -313,9 +386,8 @@ Dialog::Dialog(QWidget *parent) : QWidget(parent), ui(new Ui::Widget)
 Dialog::~Dialog()
 {
     qDebug() << "~Dialog()";
-    if (m_mdnsAdb.isRuning()) {
-        m_mdnsAdb.kill();
-    }
+    m_mdnsAdb.disconnect(this);
+    stopMdnsDiscovery();
     updateBootConfig(false);
     qsc::IDeviceManage::getInstance().disconnectAllDevice();
     delete ui;
@@ -661,21 +733,20 @@ void Dialog::saveAdvancedConfig()
     values.insert("CodecName", m_configCodecNameEdit->text().trimmed());
     values.insert("LogLevel", m_configLogLevelBox->currentData());
 
+    const bool wasAutoDiscoverEnabled = Config::getInstance().getAutoDiscoverWireless();
     if (!Config::getInstance().updateCommonConfig(values)) {
         QMessageBox::warning(this, tr("Save failed"), tr("Unable to save config.ini."));
         return;
     }
     m_configPushPathEdit->setText(pushPath);
     if (m_configAutoDiscoverWirelessCheck->isChecked()) {
-        m_mdnsFailedEndpoints.clear();
-        m_mdnsManualDisconnected.clear();
-        discoverMdnsDevices();
-    } else {
-        m_pendingMdnsEndpoints.clear();
-        m_currentMdnsEndpoint.clear();
-        if (m_mdnsAdb.isRuning()) {
-            m_mdnsAdb.kill();
+        if (!wasAutoDiscoverEnabled) {
+            m_mdnsFailedEndpoints.clear();
+            m_mdnsManualDisconnected.clear();
+            discoverMdnsDevices();
         }
+    } else {
+        stopMdnsDiscovery();
     }
     QMessageBox::information(this, tr("Configuration saved"),
                              tr("The settings were saved to config.ini. Restart QtScrcpy for all changes to take effect."));
@@ -908,7 +979,7 @@ void Dialog::closeEvent(QCloseEvent *event)
 
 void Dialog::on_updateDevice_clicked()
 {
-    if (sender() != &m_autoUpdatetimer) {
+    if (sender() == ui->updateDevice) {
         m_mdnsFailedEndpoints.clear();
         m_mdnsManualDisconnected.clear();
     }
@@ -927,16 +998,45 @@ void Dialog::discoverMdnsDevices()
     if (m_mdnsAdb.isRuning() || !m_pendingMdnsEndpoints.isEmpty()) {
         return;
     }
+    m_mdnsTimeoutTimer.start(8000);
     m_mdnsAdb.execute("", QStringList() << "mdns" << "services");
 }
 
 void Dialog::connectNextMdnsEndpoint()
 {
+    if (!Config::getInstance().getAutoDiscoverWireless()) {
+        stopMdnsDiscovery();
+        return;
+    }
     if (m_mdnsAdb.isRuning() || m_pendingMdnsEndpoints.isEmpty()) {
         return;
     }
     m_currentMdnsEndpoint = m_pendingMdnsEndpoints.takeFirst();
+    m_mdnsTimeoutTimer.start(8000);
     m_mdnsAdb.execute("", QStringList() << "connect" << m_currentMdnsEndpoint);
+}
+
+void Dialog::stopMdnsDiscovery()
+{
+    m_mdnsTimeoutTimer.stop();
+    m_pendingMdnsEndpoints.clear();
+    m_currentMdnsEndpoint.clear();
+    m_mdnsConnectedAny = false;
+    if (m_mdnsAdb.isRuning()) {
+        m_mdnsAdb.kill();
+    }
+}
+
+void Dialog::scheduleDevicesRefreshAfterMdns()
+{
+    QTimer::singleShot(0, this, [this]() {
+        if (!m_adb.isRuning()) {
+            m_skipNextMdnsDiscovery = true;
+            m_adb.execute("", QStringList() << "devices");
+        } else {
+            m_pendingDevicesRefreshAfterMdns = true;
+        }
+    });
 }
 
 void Dialog::updateVideoSourceUi()
@@ -1304,6 +1404,8 @@ void Dialog::on_wirelessConnectBtn_clicked()
         savePortHistory(port);
     }
 
+    m_mdnsManualDisconnected.remove(addr);
+    m_mdnsFailedEndpoints.remove(addr);
     outLog("wireless connect...", false);
     QStringList adbArgs;
     adbArgs << "connect";
@@ -1465,10 +1567,22 @@ void Dialog::on_wirelessDisConnectBtn_clicked()
         return;
     }
     QString addr = ui->deviceIpEdt->currentText().trimmed();
-    for (const QString &serial : m_connectedSerials) {
+    for (const QString &serial : m_adbKnownSerials) {
         if (addr.isEmpty() || serial == addr || serial.startsWith(addr + QStringLiteral(":"))) {
             m_mdnsManualDisconnected.insert(serial);
         }
+    }
+    for (int i = m_pendingMdnsEndpoints.size() - 1; i >= 0; --i) {
+        const QString &endpoint = m_pendingMdnsEndpoints.at(i);
+        if (addr.isEmpty() || endpoint == addr || endpoint.startsWith(addr + QStringLiteral(":"))) {
+            m_mdnsManualDisconnected.insert(endpoint);
+            m_pendingMdnsEndpoints.removeAt(i);
+        }
+    }
+    if (!m_currentMdnsEndpoint.isEmpty()
+        && (addr.isEmpty() || m_currentMdnsEndpoint == addr
+            || m_currentMdnsEndpoint.startsWith(addr + QStringLiteral(":")))) {
+        m_mdnsManualDisconnected.insert(m_currentMdnsEndpoint);
     }
     outLog("wireless disconnect...", false);
     QStringList adbArgs;
@@ -1498,6 +1612,7 @@ void Dialog::on_adbCommandBtn_clicked()
 void Dialog::on_stopAdbBtn_clicked()
 {
     m_adb.kill();
+    stopMdnsDiscovery();
 }
 
 void Dialog::on_clearOut_clicked()

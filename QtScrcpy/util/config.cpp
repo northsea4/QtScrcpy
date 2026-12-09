@@ -405,7 +405,7 @@ bool Config::getAutoDiscoverWireless()
 {
     bool enabled = true;
     m_settings->beginGroup(GROUP_COMMON);
-    enabled = m_settings->value(COMMON_AUTO_DISCOVER_WIRELESS_KEY, COMMON_AUTO_DISCOVER_WIRELESS_DEF).toInt() != 0;
+    enabled = m_settings->value(COMMON_AUTO_DISCOVER_WIRELESS_KEY, COMMON_AUTO_DISCOVER_WIRELESS_DEF).toBool();
     m_settings->endGroup();
     return enabled;
 }
