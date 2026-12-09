@@ -224,6 +224,14 @@
         <translation>Render expired video frames</translation>
     </message>
     <message>
+        <source>Auto-discover wireless debugging devices (mDNS)</source>
+        <translation>Auto-discover wireless debugging devices (mDNS)</translation>
+    </message>
+    <message>
+        <source>Takes effect immediately after saving.</source>
+        <translation>Takes effect immediately after saving.</translation>
+    </message>
+    <message>
         <source>Software OpenGL</source>
         <translation>Software OpenGL</translation>
     </message>

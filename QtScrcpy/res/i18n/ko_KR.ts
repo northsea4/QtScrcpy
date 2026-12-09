@@ -168,6 +168,14 @@
         <translation>만료된 비디오 프레임 렌더링</translation>
     </message>
     <message>
+        <source>Auto-discover wireless debugging devices (mDNS)</source>
+        <translation>무선 디버깅 장치 자동 검색 (mDNS)</translation>
+    </message>
+    <message>
+        <source>Takes effect immediately after saving.</source>
+        <translation>저장 후 즉시 적용됩니다.</translation>
+    </message>
+    <message>
         <source>Software OpenGL</source>
         <translation>소프트웨어 OpenGL</translation>
     </message>

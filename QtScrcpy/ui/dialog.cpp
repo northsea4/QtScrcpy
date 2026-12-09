@@ -248,6 +248,23 @@ Dialog::Dialog(QWidget *parent) : QWidget(parent), ui(new Ui::Widget)
 
             static const QRegularExpression mdnsRe(
                 QStringLiteral("(?:([A-Za-z0-9._-]+)[ \\t]+)?_adb-tls-connect\\._tcp\\.?[ \\t]+((?:\\d{1,3}\\.){3}\\d{1,3}:\\d{1,5}|\\[[0-9a-fA-F:]+\\]:\\d{1,5})"));
+            auto isValidMdnsEndpoint = [](const QString &endpoint) -> bool {
+                if (endpoint.isEmpty()
+                    || endpoint.startsWith(QStringLiteral("127."))
+                    || endpoint.startsWith(QStringLiteral("0.0.0.0:"))
+                    || endpoint.startsWith(QStringLiteral("[::1]:"), Qt::CaseInsensitive)
+                    || endpoint.startsWith(QStringLiteral("[::]:"), Qt::CaseInsensitive)) {
+                    return false;
+                }
+                const auto colonIdx = endpoint.lastIndexOf(QLatin1Char(':'));
+                if (colonIdx <= 0) {
+                    return false;
+                }
+                bool portOk = false;
+                const uint port = endpoint.mid(colonIdx + 1).toUInt(&portOk);
+                return portOk && port >= 1u && port <= 65535u;
+            };
+
             QHash<QString, QString> discoveredNow;
             QRegularExpressionMatchIterator it = mdnsRe.globalMatch(m_mdnsAdb.getStdOut());
             while (it.hasNext()) {
@@ -258,9 +275,7 @@ Dialog::Dialog(QWidget *parent) : QWidget(parent), ui(new Ui::Widget)
                     instanceName = instanceName.mid(adbIdx);
                 }
                 const QString endpoint = match.captured(2).trimmed();
-                if (!endpoint.isEmpty()
-                    && !endpoint.startsWith(QStringLiteral("127."))
-                    && !endpoint.startsWith(QStringLiteral("0.0.0.0:"))) {
+                if (isValidMdnsEndpoint(endpoint)) {
                     discoveredNow.insert(endpoint, instanceName);
                 }
             }
@@ -304,15 +319,19 @@ Dialog::Dialog(QWidget *parent) : QWidget(parent), ui(new Ui::Widget)
 
             const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
             const qint64 retryCooldownMs = 60000;
+            for (auto failIt = m_mdnsFailedEndpoints.begin(); failIt != m_mdnsFailedEndpoints.end();) {
+                if ((nowMs - failIt.value()) >= retryCooldownMs) {
+                    failIt = m_mdnsFailedEndpoints.erase(failIt);
+                } else {
+                    ++failIt;
+                }
+            }
             for (auto discIt = discoveredNow.cbegin(); discIt != discoveredNow.cend(); ++discIt) {
                 const QString &endpoint = discIt.key();
                 const QString &instanceName = discIt.value();
                 if (matchesSerialSet(endpoint, instanceName, m_adbKnownSerials)
-                    || matchesSerialSet(endpoint, instanceName, m_mdnsManualDisconnected)) {
-                    continue;
-                }
-                const auto failIt = m_mdnsFailedEndpoints.constFind(endpoint);
-                if (failIt != m_mdnsFailedEndpoints.constEnd() && (nowMs - failIt.value()) < retryCooldownMs) {
+                    || matchesSerialSet(endpoint, instanceName, m_mdnsManualDisconnected)
+                    || m_mdnsFailedEndpoints.contains(endpoint)) {
                     continue;
                 }
                 if (!m_pendingMdnsEndpoints.contains(endpoint)) {
@@ -636,6 +655,7 @@ void Dialog::initAdvancedConfigUi(QWidget *parent)
     layout->addRow(m_configRenderExpiredCheck);
 
     m_configAutoDiscoverWirelessCheck = new QCheckBox(tr("Auto-discover wireless debugging devices (mDNS)"), group);
+    m_configAutoDiscoverWirelessCheck->setToolTip(tr("Takes effect immediately after saving."));
     layout->addRow(m_configAutoDiscoverWirelessCheck);
 
     m_configOpenGlBox = new QComboBox(group);
@@ -1566,28 +1586,106 @@ void Dialog::on_wirelessDisConnectBtn_clicked()
     if (checkAdbRun()) {
         return;
     }
-    QString addr = ui->deviceIpEdt->currentText().trimmed();
+
+    auto isWirelessSerial = [](const QString &s) -> bool {
+        if (s.endsWith(QStringLiteral("._adb-tls-connect._tcp"))
+            || s.endsWith(QStringLiteral("._adb-tls-connect._tcp."))) {
+            return true;
+        }
+        const auto colonIdx = s.lastIndexOf(QLatin1Char(':'));
+        if (colonIdx <= 0) {
+            return false;
+        }
+        if (s.startsWith(QLatin1Char('['))) {
+            const auto closeBracketIdx = s.indexOf(QLatin1Char(']'));
+            if (closeBracketIdx <= 1 || colonIdx != closeBracketIdx + 1) {
+                return false;
+            }
+        } else if (s.indexOf(QLatin1Char(':')) != colonIdx) {
+            return false;
+        }
+        bool portOk = false;
+        const uint port = s.mid(colonIdx + 1).toUInt(&portOk);
+        return portOk && port >= 1u && port <= 65535u;
+    };
+
+    auto hasExplicitPort = [](const QString &s) -> bool {
+        if (s.endsWith(QStringLiteral("._adb-tls-connect._tcp"))
+            || s.endsWith(QStringLiteral("._adb-tls-connect._tcp."))) {
+            return true;
+        }
+        if (s.startsWith(QLatin1Char('['))) {
+            return s.contains(QStringLiteral("]:"));
+        }
+        return s.count(QLatin1Char(':')) == 1;
+    };
+
+    const QString addr = ui->deviceIpEdt->currentText().trimmed();
+    QString target;
+    if (addr.isEmpty()) {
+        const QString selectedSerial = ui->serialBox->currentText().trimmed();
+        if (!selectedSerial.isEmpty() && isWirelessSerial(selectedSerial)) {
+            target = selectedSerial;
+        } else {
+            target.clear();
+        }
+    } else if (hasExplicitPort(addr) || addr.count(QLatin1Char(':')) > 1) {
+        target = addr;
+    } else {
+        const QString port = ui->devicePortEdt->currentText().trimmed();
+        const QString hostPort = port.isEmpty() ? QString() : (addr + QStringLiteral(":") + port);
+        if (!hostPort.isEmpty() && m_adbKnownSerials.contains(hostPort)) {
+            target = hostPort;
+        } else {
+            const QString hostPrefix = addr + QStringLiteral(":");
+            QString matchedSerial;
+            int matchCount = 0;
+            for (const QString &serial : m_adbKnownSerials) {
+                if (serial.startsWith(hostPrefix)) {
+                    matchedSerial = serial;
+                    ++matchCount;
+                }
+            }
+            if (matchCount == 1) {
+                target = matchedSerial;
+            } else {
+                target = hostPort.isEmpty() ? addr : hostPort;
+            }
+        }
+    }
+
+    auto matchesTarget = [&target, &isWirelessSerial, &hasExplicitPort](const QString &candidate) -> bool {
+        if (target.isEmpty()) {
+            return isWirelessSerial(candidate);
+        }
+        return candidate == target
+            || (!hasExplicitPort(target) && candidate.startsWith(target + QStringLiteral(":")));
+    };
+
+    if (!target.isEmpty() && isWirelessSerial(target)) {
+        m_mdnsManualDisconnected.insert(target);
+    }
     for (const QString &serial : m_adbKnownSerials) {
-        if (addr.isEmpty() || serial == addr || serial.startsWith(addr + QStringLiteral(":"))) {
+        if (matchesTarget(serial)) {
             m_mdnsManualDisconnected.insert(serial);
         }
     }
     for (int i = m_pendingMdnsEndpoints.size() - 1; i >= 0; --i) {
-        const QString &endpoint = m_pendingMdnsEndpoints.at(i);
-        if (addr.isEmpty() || endpoint == addr || endpoint.startsWith(addr + QStringLiteral(":"))) {
+        const QString endpoint = m_pendingMdnsEndpoints.at(i);
+        if (matchesTarget(endpoint)) {
             m_mdnsManualDisconnected.insert(endpoint);
             m_pendingMdnsEndpoints.removeAt(i);
         }
     }
-    if (!m_currentMdnsEndpoint.isEmpty()
-        && (addr.isEmpty() || m_currentMdnsEndpoint == addr
-            || m_currentMdnsEndpoint.startsWith(addr + QStringLiteral(":")))) {
+    if (!m_currentMdnsEndpoint.isEmpty() && matchesTarget(m_currentMdnsEndpoint)) {
         m_mdnsManualDisconnected.insert(m_currentMdnsEndpoint);
     }
     outLog("wireless disconnect...", false);
     QStringList adbArgs;
     adbArgs << "disconnect";
-    adbArgs << addr;
+    if (!target.isEmpty()) {
+        adbArgs << target;
+    }
     m_adb.execute("", adbArgs);
 }
 

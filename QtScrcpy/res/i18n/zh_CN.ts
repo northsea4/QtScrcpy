@@ -228,6 +228,10 @@
         <translation>自动发现无线调试设备 (mDNS)</translation>
     </message>
     <message>
+        <source>Takes effect immediately after saving.</source>
+        <translation>保存后立即生效。</translation>
+    </message>
+    <message>
         <source>Software OpenGL</source>
         <translation>软件 OpenGL</translation>
     </message>

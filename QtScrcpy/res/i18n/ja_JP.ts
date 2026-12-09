@@ -224,6 +224,14 @@
         <translation>期限切れの動画フレームを描画</translation>
     </message>
     <message>
+        <source>Auto-discover wireless debugging devices (mDNS)</source>
+        <translation>ワイヤレスデバッグデバイスを自動検出 (mDNS)</translation>
+    </message>
+    <message>
+        <source>Takes effect immediately after saving.</source>
+        <translation>保存後すぐに有効になります。</translation>
+    </message>
+    <message>
         <source>Software OpenGL</source>
         <translation>ソフトウェア OpenGL</translation>
     </message>
