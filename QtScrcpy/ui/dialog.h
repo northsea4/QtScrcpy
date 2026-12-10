@@ -26,6 +26,7 @@ namespace Ui
 
 class QYUVOpenGLWidget;
 class QAction;
+class QButtonGroup;
 class QComboBox;
 class QFrame;
 class QLabel;
@@ -190,6 +191,9 @@ private:
     QAction *m_clearIpHistoryAction = nullptr;
     QAction *m_clearPortHistoryAction = nullptr;
     QAction *m_clearAllHistoryAction = nullptr;
+    QFrame *m_segmentedBar = nullptr;
+    QButtonGroup *m_tabButtonGroup = nullptr;
+    QPushButton *m_tabButtons[3] = { nullptr, nullptr, nullptr };
     QTabWidget *m_configTabs = nullptr;
     AdbSplitter *m_adbSplitter = nullptr;
     QScrollArea *m_startConfigTopScroll = nullptr;

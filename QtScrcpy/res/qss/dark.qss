@@ -81,8 +81,8 @@ QWidget[divider="true"] {
 QLabel[badgeTone="primary"] {
     background-color: rgba(59, 130, 246, 0.16);
     color: #60a5fa;
-    border-radius: 9px;
-    padding: 2px 8px;
+    border-radius: 10px;
+    padding: 1px 8px;
     font-size: 11px;
     font-weight: 500;
 }
@@ -90,8 +90,8 @@ QLabel[badgeTone="primary"] {
 QLabel[badgeTone="success"] {
     background-color: rgba(34, 197, 94, 0.15);
     color: #4ade80;
-    border-radius: 9px;
-    padding: 2px 8px;
+    border-radius: 10px;
+    padding: 1px 8px;
     font-size: 11px;
     font-weight: 500;
 }
@@ -99,8 +99,8 @@ QLabel[badgeTone="success"] {
 QLabel[badgeTone="warning"] {
     background-color: rgba(245, 158, 11, 0.15);
     color: #fbbf24;
-    border-radius: 9px;
-    padding: 2px 8px;
+    border-radius: 10px;
+    padding: 1px 8px;
     font-size: 11px;
     font-weight: 500;
 }
@@ -108,8 +108,8 @@ QLabel[badgeTone="warning"] {
 QLabel[badgeTone="danger"] {
     background-color: rgba(239, 68, 68, 0.16);
     color: #f87171;
-    border-radius: 9px;
-    padding: 2px 8px;
+    border-radius: 10px;
+    padding: 1px 8px;
     font-size: 11px;
     font-weight: 500;
 }
@@ -118,8 +118,8 @@ QLabel[badgeTone="muted"] {
     background-color: #222730;
     color: #a6b0c3;
     border: 1px solid #2b313d;
-    border-radius: 9px;
-    padding: 2px 8px;
+    border-radius: 10px;
+    padding: 1px 8px;
     font-size: 11px;
     font-weight: 500;
 }
@@ -423,9 +423,19 @@ QComboBox QAbstractItemView {
 }
 
 QComboBox QAbstractItemView::item {
-    min-height: 24px;
+    min-height: 28px;
     padding: 2px 8px;
     border-radius: 4px;
+}
+
+QComboBox QAbstractItemView::item:hover {
+    background-color: #29303b;
+    color: #eef1f7;
+}
+
+QComboBox QAbstractItemView::item:selected {
+    background-color: #3b82f6;
+    color: #ffffff;
 }
 
 QSpinBox,
@@ -590,6 +600,34 @@ QRadioButton::indicator:disabled {
 }
 
 /* ==================== Segmented Tabs ==================== */
+QFrame[segmentedBar="true"] {
+    background-color: #171a20;
+    border: 1px solid #2b313d;
+    border-radius: 8px;
+}
+
+QPushButton[btnRole="segTab"] {
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 4px 14px;
+    min-height: 22px;
+    color: #a6b0c3;
+    font-weight: 500;
+}
+
+QPushButton[btnRole="segTab"]:hover {
+    background-color: #222730;
+    color: #eef1f7;
+}
+
+QPushButton[btnRole="segTab"]:checked {
+    background-color: #29303b;
+    border: 1px solid #3a4252;
+    color: #eef1f7;
+    font-weight: 600;
+}
+
 QTabWidget[segmentedTabs="true"]::pane {
     border: none;
     background-color: transparent;

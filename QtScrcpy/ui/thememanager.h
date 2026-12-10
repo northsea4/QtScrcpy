@@ -8,6 +8,7 @@
 #include <QSize>
 #include <QString>
 
+class QComboBox;
 class QWidget;
 
 enum class ThemeMode
@@ -59,6 +60,7 @@ public:
     QPixmap pixmap(const QString &name, const QColor &color, const QSize &size) const;
 
     static void repolish(QWidget *w);
+    static void polishComboBox(QComboBox *combo);
 
 signals:
     void themeChanged(ThemeMode mode);

@@ -1,6 +1,6 @@
 ﻿#include <QDebug>
 #include <QAbstractButton>
-#include <QAbstractItemView>
+#include <QButtonGroup>
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QCheckBox>
@@ -30,8 +30,8 @@
 #include <QScrollArea>
 #include <QSet>
 #include <QStandardPaths>
-#include <QStyledItemDelegate>
 #include <QSpinBox>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTime>
 #include <QTimer>
@@ -54,19 +54,6 @@ QString s_keyMapPath = "";
 QString s_defaultKeyMapPath = "";
 
 namespace {
-class ComboBoxItemDelegate final : public QStyledItemDelegate
-{
-public:
-    explicit ComboBoxItemDelegate(QObject *parent = nullptr) : QStyledItemDelegate(parent) {}
-
-    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
-    {
-        QSize hint = QStyledItemDelegate::sizeHint(option, index);
-        hint.setHeight(qMax(hint.height(), 30));
-        return hint;
-    }
-};
-
 class TopTitleBar final : public QFrame
 {
 public:
@@ -623,6 +610,9 @@ void Dialog::initUI()
 
     m_topStatusBadge = new QLabel(tr("0 devices online"), m_topTitleBar);
     m_topStatusBadge->setProperty("badgeTone", "muted");
+    m_topStatusBadge->setFixedHeight(22);
+    m_topStatusBadge->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    m_topStatusBadge->setAlignment(Qt::AlignCenter);
 
     m_simpleModeBtn = new QPushButton(tr("Simple Mode"), m_topTitleBar);
     m_simpleModeBtn->setCursor(Qt::PointingHandCursor);
@@ -636,22 +626,26 @@ void Dialog::initUI()
         topBarLayout->setContentsMargins(WindowChrome::leadingTrafficLightInset() + 8, 0, 12, 0);
         auto *titleLbl = new QLabel(Config::getInstance().getTitle(), m_topTitleBar);
         titleLbl->setProperty("sectionTitle", true);
-        topBarLayout->addWidget(titleLbl);
+        titleLbl->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+        topBarLayout->addWidget(titleLbl, 0, Qt::AlignVCenter);
 
         const QString ver = QCoreApplication::applicationVersion();
         if (!ver.isEmpty()) {
             m_topVersionBadge = new QLabel(QStringLiteral("v%1").arg(ver), m_topTitleBar);
             m_topVersionBadge->setProperty("badgeTone", "muted");
-            topBarLayout->addWidget(m_topVersionBadge);
+            m_topVersionBadge->setFixedHeight(20);
+            m_topVersionBadge->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+            m_topVersionBadge->setAlignment(Qt::AlignCenter);
+            topBarLayout->addWidget(m_topVersionBadge, 0, Qt::AlignVCenter);
         }
         topBarLayout->addStretch(1);
-        topBarLayout->addWidget(m_topStatusBadge);
-        topBarLayout->addWidget(m_simpleModeBtn);
+        topBarLayout->addWidget(m_topStatusBadge, 0, Qt::AlignVCenter);
+        topBarLayout->addWidget(m_simpleModeBtn, 0, Qt::AlignVCenter);
     } else {
         topBarLayout->setContentsMargins(12, 0, 12, 0);
-        topBarLayout->addWidget(m_topStatusBadge);
+        topBarLayout->addWidget(m_topStatusBadge, 0, Qt::AlignVCenter);
         topBarLayout->addStretch(1);
-        topBarLayout->addWidget(m_simpleModeBtn);
+        topBarLayout->addWidget(m_simpleModeBtn, 0, Qt::AlignVCenter);
     }
     rootLayout->addWidget(m_topTitleBar);
 
@@ -717,6 +711,10 @@ void Dialog::initUI()
     devicesTitleLbl->setProperty("sectionTitle", true);
     m_deviceCountBadge = new QLabel(QStringLiteral("0"), devicesCard);
     m_deviceCountBadge->setProperty("badgeTone", "muted");
+    m_deviceCountBadge->setFixedHeight(20);
+    m_deviceCountBadge->setMinimumWidth(22);
+    m_deviceCountBadge->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    m_deviceCountBadge->setAlignment(Qt::AlignCenter);
 
     ui->autoUpdatecheckBox->setText(tr("Auto Refresh"));
     m_deviceHeaderRefreshBtn = new QToolButton(devicesCard);
@@ -726,11 +724,11 @@ void Dialog::initUI()
     m_deviceHeaderRefreshBtn->setToolTip(tr("Refresh Devices"));
     connect(m_deviceHeaderRefreshBtn, &QToolButton::clicked, this, &Dialog::on_updateDevice_clicked);
 
-    devicesHeaderRow->addWidget(devicesTitleLbl);
-    devicesHeaderRow->addWidget(m_deviceCountBadge);
+    devicesHeaderRow->addWidget(devicesTitleLbl, 0, Qt::AlignVCenter);
+    devicesHeaderRow->addWidget(m_deviceCountBadge, 0, Qt::AlignVCenter);
     devicesHeaderRow->addStretch(1);
-    devicesHeaderRow->addWidget(ui->autoUpdatecheckBox);
-    devicesHeaderRow->addWidget(m_deviceHeaderRefreshBtn);
+    devicesHeaderRow->addWidget(ui->autoUpdatecheckBox, 0, Qt::AlignVCenter);
+    devicesHeaderRow->addWidget(m_deviceHeaderRefreshBtn, 0, Qt::AlignVCenter);
     devicesCardLayout->addLayout(devicesHeaderRow, 0);
 
     m_deviceListPanel = new DeviceListPanel(devicesCard);
@@ -918,9 +916,55 @@ void Dialog::initUI()
     ui->verticalLayout_6->setSpacing(0);
     ui->rightWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
+    auto *segBarRow = new QHBoxLayout();
+    segBarRow->setContentsMargins(0, 0, 0, 0);
+    segBarRow->setSpacing(0);
+
+    m_segmentedBar = new QFrame(ui->rightWidget);
+    m_segmentedBar->setProperty("segmentedBar", true);
+    m_segmentedBar->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    auto *segBarLayout = new QHBoxLayout(m_segmentedBar);
+    segBarLayout->setContentsMargins(4, 4, 4, 4);
+    segBarLayout->setSpacing(4);
+
+    m_tabButtonGroup = new QButtonGroup(this);
+    m_tabButtonGroup->setExclusive(true);
+
+    const QString tabTitles[3] = {
+        tr("Start Config"),
+        tr("Advanced Display"),
+        tr("Application Config")
+    };
+    for (int i = 0; i < 3; ++i) {
+        auto *tabBtn = new QPushButton(tabTitles[i], m_segmentedBar);
+        tabBtn->setProperty("btnRole", "segTab");
+        tabBtn->setCheckable(true);
+        tabBtn->setCursor(Qt::PointingHandCursor);
+        m_tabButtons[i] = tabBtn;
+        m_tabButtonGroup->addButton(tabBtn, i);
+        segBarLayout->addWidget(tabBtn);
+        connect(tabBtn, &QPushButton::clicked, this, [this, i]() {
+            if (m_configTabs && m_configTabs->currentIndex() != i) {
+                m_configTabs->setCurrentIndex(i);
+            }
+        });
+    }
+    m_tabButtons[0]->setChecked(true);
+
+    segBarRow->addWidget(m_segmentedBar, 0, Qt::AlignLeft);
+    segBarRow->addStretch(1);
+    ui->verticalLayout_6->addLayout(segBarRow, 0);
+
     m_configTabs = new QTabWidget(ui->rightWidget);
     m_configTabs->setProperty("segmentedTabs", true);
     m_configTabs->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    m_configTabs->tabBar()->hide();
+    connect(m_configTabs, &QTabWidget::currentChanged, this, [this](int idx) {
+        if (idx >= 0 && idx < 3 && m_tabButtons[idx]) {
+            m_tabButtons[idx]->setChecked(true);
+        }
+        refreshThemeVisuals();
+    });
 
     // ---------- Tab 1: 启动配置（AdbSplitter 上下双区） ----------
     auto *startConfigPage = new QWidget(m_configTabs);
@@ -1212,7 +1256,7 @@ void Dialog::initUI()
     ui->adbGroupBox->hide();
 
     for (QComboBox *comboBox : findChildren<QComboBox *>()) {
-        comboBox->view()->setItemDelegate(new ComboBoxItemDelegate(comboBox->view()));
+        ThemeManager::polishComboBox(comboBox);
     }
 
     setMinimumSize(900, 640);
@@ -2652,6 +2696,15 @@ void Dialog::on_useSingleModeCheck_clicked()
     if (m_topStatusBadge && WindowChrome::supportsUnifiedTitleBar()) {
         m_topStatusBadge->setVisible(!simple);
     }
+
+    // Qt5 Cocoa 在 setMinimumWidth / resize / adjustSize 期间可能通过 propagateSizeHints
+    // 冲掉 NSWindowStyleMaskFullSizeContentView，这里同步 + 下一事件循环双保险恢复。
+    if (WindowChrome::supportsUnifiedTitleBar()) {
+        WindowChrome::applyWindowChrome(this, ThemeManager::instance().isDark(), true);
+        QTimer::singleShot(0, this, [this]() {
+            WindowChrome::applyWindowChrome(this, ThemeManager::instance().isDark(), true);
+        });
+    }
 }
 
 void Dialog::on_serialBox_currentIndexChanged(const QString &arg1)
@@ -3137,11 +3190,13 @@ void Dialog::refreshThemeVisuals()
         m_clearHistoryBtn->setIcon(tm.icon(QStringLiteral("trash"), t.textSub, 13));
         m_clearHistoryBtn->setIconSize(QSize(13, 13));
     }
-    if (m_configTabs) {
-        m_configTabs->setTabIcon(0, tm.icon(QStringLiteral("sliders"), t.textSub, 14));
-        m_configTabs->setTabIcon(1, tm.icon(QStringLiteral("monitor"), t.textSub, 14));
-        m_configTabs->setTabIcon(2, tm.icon(QStringLiteral("settings"), t.textSub, 14));
-        m_configTabs->setIconSize(QSize(14, 14));
+    static const char *kTabIconNames[3] = { "sliders", "monitor", "settings" };
+    for (int i = 0; i < 3; ++i) {
+        if (m_tabButtons[i]) {
+            const QColor iconColor = m_tabButtons[i]->isChecked() ? t.text : t.textSub;
+            m_tabButtons[i]->setIcon(tm.icon(QString::fromLatin1(kTabIconNames[i]), iconColor, 14));
+            m_tabButtons[i]->setIconSize(QSize(14, 14));
+        }
     }
     if (m_adbTitleIconLabel) {
         m_adbTitleIconLabel->setPixmap(tm.pixmap(QStringLiteral("terminal"), t.textSub, QSize(14, 14)));

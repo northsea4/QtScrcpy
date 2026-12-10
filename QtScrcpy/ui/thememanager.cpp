@@ -1,15 +1,100 @@
 #include "thememanager.h"
 
+#include <QAbstractItemView>
 #include <QApplication>
+#include <QComboBox>
 #include <QDebug>
 #include <QFile>
+#include <QFontMetrics>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPalette>
 #include <QStyle>
+#include <QStyledItemDelegate>
 #include <QSvgRenderer>
 #include <QWidget>
 
 #include "windowchrome.h"
+
+namespace {
+
+class StyledComboBoxDelegate : public QStyledItemDelegate
+{
+public:
+    explicit StyledComboBoxDelegate(QObject *parent = nullptr)
+        : QStyledItemDelegate(parent)
+    {
+    }
+
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        QSize sz = QStyledItemDelegate::sizeHint(option, index);
+        sz.setHeight(qMax(30, sz.height()));
+        return sz;
+    }
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        if (!painter || !index.isValid()) {
+            return;
+        }
+
+        const ThemeTokens &t = ThemeManager::instance().tokens();
+        const bool enabled = option.state.testFlag(QStyle::State_Enabled);
+        const bool selected = option.state.testFlag(QStyle::State_Selected);
+        const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
+
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing, true);
+
+        const QRectF bgRect = QRectF(option.rect).adjusted(2.0, 1.0, -2.0, -1.0);
+        if (enabled && selected) {
+            QPainterPath path;
+            path.addRoundedRect(bgRect, 4.0, 4.0);
+            painter->fillPath(path, hovered ? t.primaryHover : t.primary);
+        } else if (enabled && hovered) {
+            QPainterPath path;
+            path.addRoundedRect(bgRect, 4.0, 4.0);
+            painter->fillPath(path, t.surface3);
+        }
+
+        QColor textColor = t.text;
+        if (!enabled) {
+            textColor = t.textDim;
+        } else if (selected) {
+            textColor = QColor("#ffffff");
+        }
+
+        QRect textRect = option.rect.adjusted(10, 0, -10, 0);
+        const QVariant iconVar = index.data(Qt::DecorationRole);
+        if (iconVar.isValid() && iconVar.canConvert<QIcon>()) {
+            const QIcon ic = qvariant_cast<QIcon>(iconVar);
+            if (!ic.isNull()) {
+                const int iconSize = 14;
+                const QRect iconRect(
+                    textRect.left(),
+                    textRect.center().y() - iconSize / 2,
+                    iconSize,
+                    iconSize);
+                ic.paint(painter, iconRect, Qt::AlignCenter, enabled ? QIcon::Normal : QIcon::Disabled);
+                textRect.setLeft(iconRect.right() + 6);
+            }
+        }
+
+        painter->setFont(option.font);
+        painter->setPen(textColor);
+        const QFontMetrics fm(option.font);
+        const QString text = fm.elidedText(
+            index.data(Qt::DisplayRole).toString(),
+            Qt::ElideRight,
+            qMax(16, textRect.width()));
+        painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter, text);
+
+        painter->restore();
+    }
+};
+
+} // namespace
 
 ThemeManager &ThemeManager::instance()
 {
@@ -257,4 +342,23 @@ void ThemeManager::repolish(QWidget *w)
         s->polish(w);
     }
     w->update();
+}
+
+void ThemeManager::polishComboBox(QComboBox *combo)
+{
+    if (!combo) {
+        return;
+    }
+    QAbstractItemView *view = combo->view();
+    if (!view) {
+        return;
+    }
+    view->setMouseTracking(true);
+    if (QWidget *vp = view->viewport()) {
+        vp->setMouseTracking(true);
+        vp->setAttribute(Qt::WA_Hover, true);
+    }
+    if (!dynamic_cast<StyledComboBoxDelegate *>(view->itemDelegate())) {
+        view->setItemDelegate(new StyledComboBoxDelegate(view));
+    }
 }

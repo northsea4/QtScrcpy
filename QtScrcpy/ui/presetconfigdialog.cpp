@@ -48,6 +48,7 @@ PresetConfigDialog::PresetConfigDialog(const EncoderPreset &preset, QWidget *par
     auto *levelLabel = new QLabel(tr("Profile:"), levelCard);
     levelLabel->setProperty("textTone", QStringLiteral("sub"));
     m_levelBox = new QComboBox(levelCard);
+    ThemeManager::polishComboBox(m_levelBox);
 
     for (int i = 0; i < preset.levelCount(); ++i) {
         const EncoderPresetLevel &level = preset.levels.at(i);
