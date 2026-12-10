@@ -1,23 +1,30 @@
 ﻿#include <QDebug>
+#include <QAbstractButton>
 #include <QAbstractItemView>
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QCheckBox>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
+#include <QFontDatabase>
 #include <QFrame>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QComboBox>
+#include <QLabel>
 #include <QLineEdit>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QRegularExpression>
+#include <QShowEvent>
 #include <QSizePolicy>
 #include <QScreen>
 #include <QScrollArea>
@@ -28,18 +35,20 @@
 #include <QTabWidget>
 #include <QTime>
 #include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <QUrl>
 
+#include "adbsplitter.h"
 #include "config.h"
+#include "devicelistpanel.h"
 #include "dialog.h"
+#include "styledmessagebox.h"
+#include "thememanager.h"
 #include "ui_dialog.h"
 #include "videoform.h"
 #include "../groupcontroller/groupcontroller.h"
-
-#ifdef Q_OS_WIN32
-#include "../util/winutils.h"
-#endif
+#include "../util/windowchrome.h"
 
 QString s_keyMapPath = "";
 QString s_defaultKeyMapPath = "";
@@ -57,7 +66,72 @@ public:
         return hint;
     }
 };
+
+class TopTitleBar final : public QFrame
+{
+public:
+    explicit TopTitleBar(QWidget *parent = nullptr) : QFrame(parent) {}
+
+protected:
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event && event->button() == Qt::LeftButton && WindowChrome::supportsUnifiedTitleBar()) {
+            QWidget *hit = childAt(event->pos());
+            bool onInteractiveChild = false;
+            while (hit && hit != this) {
+                if (qobject_cast<QAbstractButton *>(hit)) {
+                    onInteractiveChild = true;
+                    break;
+                }
+                hit = hit->parentWidget();
+            }
+            if (!onInteractiveChild) {
+                WindowChrome::startSystemMove(this);
+                event->accept();
+                return;
+            }
+        }
+        QFrame::mousePressEvent(event);
+    }
+};
+
+QFrame *makeHorizontalDivider(QWidget *parent)
+{
+    auto *line = new QFrame(parent);
+    line->setProperty("divider", true);
+    line->setFixedHeight(1);
+    line->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    return line;
+}
+
+QLabel *makeFieldLabel(const QString &text, QWidget *parent)
+{
+    auto *label = new QLabel(text, parent);
+    label->setProperty("textTone", "sub");
+    return label;
+}
 } // namespace
+
+class DeviceFpsObserver final : public qsc::DeviceObserver
+{
+public:
+    DeviceFpsObserver(Dialog *dialog, const QString &serial)
+        : m_dialog(dialog)
+        , m_serial(serial)
+    {
+    }
+
+    void updateFPS(quint32 fps) override
+    {
+        if (m_dialog) {
+            m_dialog->onDeviceFpsUpdated(m_serial, static_cast<int>(fps));
+        }
+    }
+
+private:
+    QPointer<Dialog> m_dialog;
+    QString m_serial;
+};
 
 const QString &getKeyMapPath()
 {
@@ -108,6 +182,12 @@ Dialog::Dialog(QWidget *parent) : QWidget(parent), ui(new Ui::Widget)
     initUI();
 
     updateBootConfig(true);
+    updateRecordUiState();
+    updateDeviceControlsEnabled();
+    refreshThemeVisuals();
+
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged,
+            this, [this](ThemeMode) { refreshThemeVisuals(); });
 
     // Intel Mac 上如果配置文件遗留 decodeMode=1，强制重置为 0
     // （VideoToolbox 选项在 initUI() 中已被移除）
@@ -159,15 +239,54 @@ Dialog::Dialog(QWidget *parent) : QWidget(parent), ui(new Ui::Widget)
         case qsc::AdbProcess::AER_SUCCESS_EXEC:
             //log = m_adb.getStdOut();
             if (args.contains("devices")) {
-                QStringList devices = m_adb.getDevicesSerialFromStdOut();
+                const QStringList devices = m_adb.getDevicesSerialFromStdOut();
+                const QString prevSerial = ui->serialBox->currentText().trimmed();
+
+                ui->serialBox->blockSignals(true);
                 ui->serialBox->clear();
                 ui->connectedPhoneList->clear();
                 m_adbKnownSerials.clear();
-                for (auto &item : devices) {
+
+                QList<DeviceEntry> entries;
+                entries.reserve(devices.size());
+                for (const QString &item : devices) {
                     m_adbKnownSerials.insert(item);
                     ui->serialBox->addItem(item);
-                    ui->connectedPhoneList->addItem(Config::getInstance().getNickName(item) + "-" + item);
+
+                    DeviceEntry entry;
+                    entry.serial = item;
+                    entry.nickName = Config::getInstance().getNickName(item);
+                    entry.connType = classifyDeviceConnType(item);
+                    entry.mirroring = m_mirroringSerials.contains(item);
+                    entry.fps = m_mirroringFps.value(item, 0);
+                    entries.append(entry);
                 }
+
+                if (!prevSerial.isEmpty()) {
+                    const int idx = ui->serialBox->findText(prevSerial);
+                    if (idx >= 0) {
+                        ui->serialBox->setCurrentIndex(idx);
+                    }
+                }
+                ui->serialBox->blockSignals(false);
+
+                if (m_deviceListPanel) {
+                    m_deviceListPanel->setDevices(entries);
+                    const QString activeSerial = m_deviceListPanel->selectedSerial();
+                    if (!activeSerial.isEmpty()) {
+                        const int idx = ui->serialBox->findText(activeSerial);
+                        if (idx >= 0 && ui->serialBox->currentIndex() != idx) {
+                            ui->serialBox->blockSignals(true);
+                            ui->serialBox->setCurrentIndex(idx);
+                            ui->serialBox->blockSignals(false);
+                        }
+                        ui->userNameEdt->setText(Config::getInstance().getNickName(activeSerial));
+                    } else {
+                        ui->userNameEdt->clear();
+                    }
+                }
+                updateDeviceControlsEnabled();
+
                 static const QRegularExpression deviceLineRe(QStringLiteral("([^\\r\\n\\t]+)\\t(\\S+)"));
                 const QString headerPrefix = QStringLiteral("List of devices attached");
                 QRegularExpressionMatchIterator devIt = deviceLineRe.globalMatch(m_adb.getStdOut());
@@ -277,6 +396,7 @@ Dialog::Dialog(QWidget *parent) : QWidget(parent), ui(new Ui::Widget)
                 const QString endpoint = match.captured(2).trimmed();
                 if (isValidMdnsEndpoint(endpoint)) {
                     discoveredNow.insert(endpoint, instanceName);
+                    m_mdnsEndpoints.insert(endpoint);
                 }
             }
 
@@ -361,6 +481,9 @@ Dialog::Dialog(QWidget *parent) : QWidget(parent), ui(new Ui::Widget)
                 && !output.contains(QStringLiteral("unable"), Qt::CaseInsensitive);
 
             if (!endpoint.isEmpty()) {
+                if (connected || alreadyConnected) {
+                    m_mdnsEndpoints.insert(endpoint);
+                }
                 if (connected) {
                     m_mdnsFailedEndpoints.remove(endpoint);
                     m_mdnsConnectedAny = true;
@@ -407,6 +530,7 @@ Dialog::~Dialog()
     qDebug() << "~Dialog()";
     m_mdnsAdb.disconnect(this);
     stopMdnsDiscovery();
+    detachAllFpsObservers();
     updateBootConfig(false);
     qsc::IDeviceManage::getInstance().disconnectAllDevice();
     delete ui;
@@ -415,23 +539,15 @@ Dialog::~Dialog()
 void Dialog::initUI()
 {
     setAttribute(Qt::WA_DeleteOnClose);
-    //setWindowFlags(windowFlags() | Qt::WindowMinimizeButtonHint | Qt::WindowCloseButtonHint | Qt::CustomizeWindowHint);
 
     setWindowTitle(Config::getInstance().getTitle());
 #ifdef Q_OS_LINUX
-    // Set window icon (inherits from application icon set in main.cpp)
-    // If application icon was set, this will use it automatically
     if (!qApp->windowIcon().isNull()) {
         setWindowIcon(qApp->windowIcon());
     }
 #endif
 
-#ifdef Q_OS_WIN32
-    WinUtils::setDarkBorderToWindow((HWND)this->winId(), true);
-#endif
-
     ui->bitRateEdit->setValidator(new QIntValidator(1, 99999, this));
-
     ui->presetConfigBtn->setVisible(false);
 
     // Populate the codec-mode combo. Index 0 is the static "Default (Auto)"
@@ -467,90 +583,640 @@ void Dialog::initUI()
     ui->decodeModeBox->setCurrentIndex(0);
 
 #ifndef Q_OS_MACOS
-    // 非 macOS：隐藏整个解码模式控件行
     ui->decodeModeLabel->hide();
     ui->decodeModeBox->hide();
 #elif !defined(__arm64__)
-    // Intel Mac：移除 VideoToolbox 选项，用户只看到 FFmpeg
     ui->decodeModeBox->removeItem(1);
 #endif
 
-    // 加载IP历史记录
-    loadIpHistory();
-
-    // 加载端口历史记录
-    loadPortHistory();
-
-    // 为deviceIpEdt添加右键菜单
+    // 右键菜单兼容（加载历史前挂好）
     if (ui->deviceIpEdt->lineEdit()) {
         ui->deviceIpEdt->lineEdit()->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(ui->deviceIpEdt->lineEdit(), &QWidget::customContextMenuRequested,
                 this, &Dialog::showIpEditMenu);
     }
-    
-    // 为devicePortEdt添加右键菜单
     if (ui->devicePortEdt->lineEdit()) {
         ui->devicePortEdt->lineEdit()->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(ui->devicePortEdt->lineEdit(), &QWidget::customContextMenuRequested,
                 this, &Dialog::showPortEditMenu);
     }
+
     initAdvancedDisplayUi();
 
-    auto *configTabs = new QTabWidget(ui->rightWidget);
-    auto *startConfigPage = new QWidget(configTabs);
-    auto *advancedDisplayPage = new QWidget(configTabs);
-    auto *advancedConfigPage = new QWidget(configTabs);
+    // ==================== 替换根布局为「顶栏 + 主体双栏」 ====================
+    ui->horizontalLayout_11->removeWidget(ui->leftWidget);
+    ui->horizontalLayout_11->removeWidget(ui->rightWidget);
+    delete ui->horizontalLayout_11;
+
+    auto *rootLayout = new QVBoxLayout(this);
+    rootLayout->setContentsMargins(0, 0, 0, 0);
+    rootLayout->setSpacing(0);
+
+    // 1. 跨平台紧凑顶栏（38px）
+    m_topTitleBar = new TopTitleBar(this);
+    m_topTitleBar->setObjectName(QStringLiteral("topTitleBar"));
+    m_topTitleBar->setProperty("topBar", true);
+    m_topTitleBar->setFixedHeight(38);
+
+    auto *topBarLayout = new QHBoxLayout(m_topTitleBar);
+    topBarLayout->setSpacing(8);
+
+    m_topStatusBadge = new QLabel(tr("0 devices online"), m_topTitleBar);
+    m_topStatusBadge->setProperty("badgeTone", "muted");
+
+    m_simpleModeBtn = new QPushButton(tr("Simple Mode"), m_topTitleBar);
+    m_simpleModeBtn->setCursor(Qt::PointingHandCursor);
+    m_simpleModeBtn->setFixedHeight(26);
+    connect(m_simpleModeBtn, &QPushButton::clicked, this, [this]() {
+        ui->useSingleModeCheck->setChecked(!ui->useSingleModeCheck->isChecked());
+        on_useSingleModeCheck_clicked();
+    });
+
+    if (WindowChrome::supportsUnifiedTitleBar()) {
+        topBarLayout->setContentsMargins(WindowChrome::leadingTrafficLightInset() + 8, 0, 12, 0);
+        auto *titleLbl = new QLabel(Config::getInstance().getTitle(), m_topTitleBar);
+        titleLbl->setProperty("sectionTitle", true);
+        topBarLayout->addWidget(titleLbl);
+
+        const QString ver = QCoreApplication::applicationVersion();
+        if (!ver.isEmpty()) {
+            m_topVersionBadge = new QLabel(QStringLiteral("v%1").arg(ver), m_topTitleBar);
+            m_topVersionBadge->setProperty("badgeTone", "muted");
+            topBarLayout->addWidget(m_topVersionBadge);
+        }
+        topBarLayout->addStretch(1);
+        topBarLayout->addWidget(m_topStatusBadge);
+        topBarLayout->addWidget(m_simpleModeBtn);
+    } else {
+        topBarLayout->setContentsMargins(12, 0, 12, 0);
+        topBarLayout->addWidget(m_topStatusBadge);
+        topBarLayout->addStretch(1);
+        topBarLayout->addWidget(m_simpleModeBtn);
+    }
+    rootLayout->addWidget(m_topTitleBar);
+
+    // 2. 主体容器（左栏 + 右栏）
+    auto *bodyWidget = new QWidget(this);
+    auto *bodyLayout = new QHBoxLayout(bodyWidget);
+    bodyLayout->setContentsMargins(10, 10, 10, 10);
+    bodyLayout->setSpacing(10);
+    bodyLayout->addWidget(ui->leftWidget, 0);
+    bodyLayout->addWidget(ui->rightWidget, 1);
+    rootLayout->addWidget(bodyWidget, 1);
+
+    // ==================== 清理旧容器并重排左栏 ====================
+    while (QLayoutItem *child = ui->verticalLayout_5->takeAt(0)) {
+        if (child->widget()) {
+            child->widget()->setParent(this);
+        }
+        delete child;
+    }
+    while (QLayoutItem *child = ui->verticalLayout_6->takeAt(0)) {
+        if (child->widget()) {
+            child->widget()->setParent(this);
+        }
+        delete child;
+    }
+
+    ui->verticalLayout_5->setContentsMargins(0, 0, 0, 0);
+    ui->verticalLayout_5->setSpacing(8);
+    ui->leftWidget->setFixedWidth(348);
+    ui->leftWidget->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+
+    // 2.1 一键快连行
+    auto *quickConnectRow = new QHBoxLayout();
+    quickConnectRow->setContentsMargins(0, 0, 0, 0);
+    quickConnectRow->setSpacing(8);
+
+    ui->usbConnectBtn->setText(tr("One-Click USB"));
+    ui->usbConnectBtn->setProperty("btnRole", "primary");
+    ui->usbConnectBtn->setFixedHeight(34);
+    ui->usbConnectBtn->setCursor(Qt::PointingHandCursor);
+
+    ui->wifiConnectBtn->setText(tr("One-Click Wi-Fi"));
+    ui->wifiConnectBtn->setFixedHeight(34);
+    ui->wifiConnectBtn->setCursor(Qt::PointingHandCursor);
+
+    quickConnectRow->addWidget(ui->usbConnectBtn, 1);
+    quickConnectRow->addWidget(ui->wifiConnectBtn, 1);
+    ui->verticalLayout_5->addLayout(quickConnectRow, 0);
+
+    // 2.2 在线设备列表卡片（stretch = 1）
+    auto *devicesCard = new QFrame(ui->leftWidget);
+    devicesCard->setProperty("card", true);
+    devicesCard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    auto *devicesCardLayout = new QVBoxLayout(devicesCard);
+    devicesCardLayout->setContentsMargins(8, 8, 8, 8);
+    devicesCardLayout->setSpacing(6);
+
+    auto *devicesHeaderRow = new QHBoxLayout();
+    devicesHeaderRow->setContentsMargins(2, 0, 2, 0);
+    devicesHeaderRow->setSpacing(6);
+
+    auto *devicesTitleLbl = new QLabel(tr("Online Devices"), devicesCard);
+    devicesTitleLbl->setProperty("sectionTitle", true);
+    m_deviceCountBadge = new QLabel(QStringLiteral("0"), devicesCard);
+    m_deviceCountBadge->setProperty("badgeTone", "muted");
+
+    ui->autoUpdatecheckBox->setText(tr("Auto Refresh"));
+    m_deviceHeaderRefreshBtn = new QToolButton(devicesCard);
+    m_deviceHeaderRefreshBtn->setProperty("btnRole", "icon");
+    m_deviceHeaderRefreshBtn->setFixedSize(24, 24);
+    m_deviceHeaderRefreshBtn->setCursor(Qt::PointingHandCursor);
+    m_deviceHeaderRefreshBtn->setToolTip(tr("Refresh Devices"));
+    connect(m_deviceHeaderRefreshBtn, &QToolButton::clicked, this, &Dialog::on_updateDevice_clicked);
+
+    devicesHeaderRow->addWidget(devicesTitleLbl);
+    devicesHeaderRow->addWidget(m_deviceCountBadge);
+    devicesHeaderRow->addStretch(1);
+    devicesHeaderRow->addWidget(ui->autoUpdatecheckBox);
+    devicesHeaderRow->addWidget(m_deviceHeaderRefreshBtn);
+    devicesCardLayout->addLayout(devicesHeaderRow, 0);
+
+    m_deviceListPanel = new DeviceListPanel(devicesCard);
+    devicesCardLayout->addWidget(m_deviceListPanel, 1);
+
+    connect(m_deviceListPanel, &DeviceListPanel::currentDeviceChanged,
+            this, &Dialog::onDevicePanelSelectionChanged);
+    connect(m_deviceListPanel, &DeviceListPanel::deviceDoubleClicked,
+            this, &Dialog::onDevicePanelDoubleClicked);
+    connect(m_deviceListPanel, &DeviceListPanel::refreshRequested,
+            this, &Dialog::on_updateDevice_clicked);
+    connect(m_deviceListPanel, &DeviceListPanel::countsChanged,
+            this, &Dialog::onDeviceCountsChanged);
+
+    ui->verticalLayout_5->addWidget(devicesCard, 1);
+
+    // 2.3 设备与服务控制卡片（贴底）
+    auto *controlCard = new QFrame(ui->leftWidget);
+    controlCard->setProperty("card", true);
+    controlCard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    auto *controlLayout = new QVBoxLayout(controlCard);
+    controlLayout->setContentsMargins(10, 9, 10, 9);
+    controlLayout->setSpacing(7);
+
+    auto *controlTitleLbl = new QLabel(tr("Device & Service Control"), controlCard);
+    controlTitleLbl->setProperty("sectionTitle", true);
+    controlLayout->addWidget(controlTitleLbl);
+
+    auto *nameRow = new QHBoxLayout();
+    nameRow->setContentsMargins(0, 0, 0, 0);
+    nameRow->setSpacing(6);
+    auto *nameLbl = makeFieldLabel(tr("Name"), controlCard);
+    nameLbl->setFixedWidth(42);
+    ui->userNameEdt->setPlaceholderText(tr("Device nickname"));
+    ui->updateNameBtn->setText(tr("Update Name"));
+    ui->updateNameBtn->setCursor(Qt::PointingHandCursor);
+    nameRow->addWidget(nameLbl);
+    nameRow->addWidget(ui->userNameEdt, 1);
+    nameRow->addWidget(ui->updateNameBtn);
+    controlLayout->addLayout(nameRow);
+
+    auto *serialRow = new QHBoxLayout();
+    serialRow->setContentsMargins(0, 0, 0, 0);
+    serialRow->setSpacing(6);
+    auto *serialLbl = makeFieldLabel(tr("Serial"), controlCard);
+    serialLbl->setFixedWidth(42);
+    ui->serialBox->setMinimumWidth(0);
+    ui->serialBox->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    serialRow->addWidget(serialLbl);
+    serialRow->addWidget(ui->serialBox, 1);
+    controlLayout->addLayout(serialRow);
+
+    auto *primaryActionRow = new QHBoxLayout();
+    primaryActionRow->setContentsMargins(0, 0, 0, 0);
+    primaryActionRow->setSpacing(6);
+    ui->startServerBtn->setText(tr("Start Service"));
+    ui->startServerBtn->setProperty("btnRole", "primary");
+    ui->startServerBtn->setCursor(Qt::PointingHandCursor);
+    ui->stopServerBtn->setText(tr("Stop Service"));
+    ui->stopServerBtn->setCursor(Qt::PointingHandCursor);
+    ui->stopAllServerBtn->setText(tr("Stop All"));
+    ui->stopAllServerBtn->setCursor(Qt::PointingHandCursor);
+    primaryActionRow->addWidget(ui->startServerBtn, 1);
+    primaryActionRow->addWidget(ui->stopServerBtn, 1);
+    primaryActionRow->addWidget(ui->stopAllServerBtn, 1);
+    controlLayout->addLayout(primaryActionRow);
+
+    auto *utilActionRow = new QHBoxLayout();
+    utilActionRow->setContentsMargins(0, 0, 0, 0);
+    utilActionRow->setSpacing(6);
+    ui->getIPBtn->setText(tr("Get Device IP"));
+    ui->getIPBtn->setCursor(Qt::PointingHandCursor);
+    ui->startAdbdBtn->setText(tr("Start adbd"));
+    ui->startAdbdBtn->setCursor(Qt::PointingHandCursor);
+    ui->updateDevice->setText(tr("Refresh Devices"));
+    ui->updateDevice->setCursor(Qt::PointingHandCursor);
+    utilActionRow->addWidget(ui->getIPBtn, 1);
+    utilActionRow->addWidget(ui->startAdbdBtn, 1);
+    utilActionRow->addWidget(ui->updateDevice, 1);
+    controlLayout->addLayout(utilActionRow);
+
+    controlLayout->addWidget(makeHorizontalDivider(controlCard));
+
+    auto *audioActionRow = new QHBoxLayout();
+    audioActionRow->setContentsMargins(0, 0, 0, 0);
+    audioActionRow->setSpacing(6);
+    ui->installSndcpyBtn->setText(tr("Install sndcpy"));
+    ui->installSndcpyBtn->setCursor(Qt::PointingHandCursor);
+    ui->startAudioBtn->setText(tr("Start Audio"));
+    ui->startAudioBtn->setCursor(Qt::PointingHandCursor);
+    ui->stopAudioBtn->setText(tr("Stop Audio"));
+    ui->stopAudioBtn->setCursor(Qt::PointingHandCursor);
+    audioActionRow->addWidget(ui->installSndcpyBtn, 1);
+    audioActionRow->addWidget(ui->startAudioBtn, 1);
+    audioActionRow->addWidget(ui->stopAudioBtn, 1);
+    controlLayout->addLayout(audioActionRow);
+
+    ui->verticalLayout_5->addWidget(controlCard, 0);
+
+    // 2.4 无线连接卡片（贴底）
+    auto *wirelessCard = new QFrame(ui->leftWidget);
+    wirelessCard->setProperty("card", true);
+    wirelessCard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    auto *wirelessLayout = new QVBoxLayout(wirelessCard);
+    wirelessLayout->setContentsMargins(10, 9, 10, 9);
+    wirelessLayout->setSpacing(7);
+
+    auto *wirelessHeaderRow = new QHBoxLayout();
+    wirelessHeaderRow->setContentsMargins(0, 0, 0, 0);
+    wirelessHeaderRow->setSpacing(6);
+    auto *wirelessTitleLbl = new QLabel(tr("Wireless Connection"), wirelessCard);
+    wirelessTitleLbl->setProperty("sectionTitle", true);
+    auto *wirelessSubLbl = new QLabel(tr("IP : Port"), wirelessCard);
+    wirelessSubLbl->setProperty("textTone", "dim");
+
+    m_clearHistoryBtn = new QToolButton(wirelessCard);
+    m_clearHistoryBtn->setProperty("btnRole", "ghost");
+    m_clearHistoryBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_clearHistoryBtn->setPopupMode(QToolButton::InstantPopup);
+    m_clearHistoryBtn->setText(tr("Clear History"));
+    m_clearHistoryBtn->setCursor(Qt::PointingHandCursor);
+
+    m_clearHistoryMenu = new QMenu(m_clearHistoryBtn);
+    m_clearIpHistoryAction = m_clearHistoryMenu->addAction(tr("Clear IP History (%1)").arg(0));
+    m_clearPortHistoryAction = m_clearHistoryMenu->addAction(tr("Clear Port History (%1)").arg(0));
+    m_clearHistoryMenu->addSeparator();
+    m_clearAllHistoryAction = m_clearHistoryMenu->addAction(tr("Clear All Wireless History"));
+    m_clearHistoryBtn->setMenu(m_clearHistoryMenu);
+
+    connect(m_clearIpHistoryAction, &QAction::triggered, this, [this]() {
+        Config::getInstance().clearIpHistory();
+        loadIpHistory();
+    });
+    connect(m_clearPortHistoryAction, &QAction::triggered, this, [this]() {
+        Config::getInstance().clearPortHistory();
+        loadPortHistory();
+    });
+    connect(m_clearAllHistoryAction, &QAction::triggered, this, [this]() {
+        Config::getInstance().clearIpHistory();
+        Config::getInstance().clearPortHistory();
+        loadIpHistory();
+        loadPortHistory();
+    });
+
+    wirelessHeaderRow->addWidget(wirelessTitleLbl);
+    wirelessHeaderRow->addWidget(wirelessSubLbl);
+    wirelessHeaderRow->addStretch(1);
+    wirelessHeaderRow->addWidget(m_clearHistoryBtn);
+    wirelessLayout->addLayout(wirelessHeaderRow);
+
+    auto *wirelessInputRow = new QHBoxLayout();
+    wirelessInputRow->setContentsMargins(0, 0, 0, 0);
+    wirelessInputRow->setSpacing(6);
+    ui->deviceIpEdt->setMinimumWidth(110);
+    ui->deviceIpEdt->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    auto *colonLbl = new QLabel(QStringLiteral(":"), wirelessCard);
+    colonLbl->setProperty("textTone", "dim");
+    ui->devicePortEdt->setMinimumWidth(86);
+    ui->devicePortEdt->setMaximumWidth(96);
+    wirelessInputRow->addWidget(ui->deviceIpEdt, 1);
+    wirelessInputRow->addWidget(colonLbl, 0);
+    wirelessInputRow->addWidget(ui->devicePortEdt, 0);
+    wirelessLayout->addLayout(wirelessInputRow);
+
+    auto *wirelessActionRow = new QHBoxLayout();
+    wirelessActionRow->setContentsMargins(0, 0, 0, 0);
+    wirelessActionRow->setSpacing(6);
+    ui->wirelessConnectBtn->setText(tr("Wireless Connect"));
+    ui->wirelessConnectBtn->setProperty("btnRole", "primary");
+    ui->wirelessConnectBtn->setCursor(Qt::PointingHandCursor);
+    ui->wirelessDisConnectBtn->setText(tr("Wireless Disconnect"));
+    ui->wirelessDisConnectBtn->setCursor(Qt::PointingHandCursor);
+    wirelessActionRow->addWidget(ui->wirelessConnectBtn, 1);
+    wirelessActionRow->addWidget(ui->wirelessDisConnectBtn, 1);
+    wirelessLayout->addLayout(wirelessActionRow);
+
+    ui->verticalLayout_5->addWidget(wirelessCard, 0);
+
+    // 加载历史记录并刷新「清理历史」菜单状态
+    loadIpHistory();
+    loadPortHistory();
+
+    // ==================== 3. 重排右栏：3 分段式 Tab ====================
+    ui->verticalLayout_6->setContentsMargins(0, 0, 0, 0);
+    ui->verticalLayout_6->setSpacing(0);
+    ui->rightWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+
+    m_configTabs = new QTabWidget(ui->rightWidget);
+    m_configTabs->setProperty("segmentedTabs", true);
+    m_configTabs->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+
+    // ---------- Tab 1: 启动配置（AdbSplitter 上下双区） ----------
+    auto *startConfigPage = new QWidget(m_configTabs);
     auto *startConfigLayout = new QVBoxLayout(startConfigPage);
-    auto *advancedDisplayLayout = new QVBoxLayout(advancedDisplayPage);
     startConfigLayout->setContentsMargins(0, 0, 0, 0);
+    startConfigLayout->setSpacing(0);
+
+    m_adbSplitter = new AdbSplitter(Qt::Vertical, startConfigPage);
+    connect(m_adbSplitter, &AdbSplitter::handleDoubleClicked,
+            this, &Dialog::onAdbSplitterDoubleClicked);
+
+    // 上半区：可滚动外框（默认完整显示无滚动条，向上拖拽可压缩滚动防裁切）
+    m_startConfigTopScroll = new QScrollArea(m_adbSplitter);
+    m_startConfigTopScroll->setWidgetResizable(true);
+    m_startConfigTopScroll->setFrameShape(QFrame::NoFrame);
+    m_startConfigTopScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_startConfigTopScroll->setMinimumHeight(100);
+    m_startConfigTopScroll->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+
+    m_startConfigCardsWidget = new QWidget(m_startConfigTopScroll);
+    auto *topCardsLayout = new QVBoxLayout(m_startConfigCardsWidget);
+    topCardsLayout->setContentsMargins(0, 0, 0, 0);
+    topCardsLayout->setSpacing(8);
+
+    // 卡片 1：画面与编解码配置
+    auto *videoCard = new QFrame(m_startConfigCardsWidget);
+    videoCard->setProperty("card", true);
+    auto *videoCardLayout = new QVBoxLayout(videoCard);
+    videoCardLayout->setContentsMargins(10, 8, 10, 8);
+    videoCardLayout->setSpacing(6);
+
+    auto *videoTitleLbl = new QLabel(tr("Video & Codec Configuration"), videoCard);
+    videoTitleLbl->setProperty("sectionTitle", true);
+    videoCardLayout->addWidget(videoTitleLbl);
+
+    auto *videoGrid = new QGridLayout();
+    videoGrid->setContentsMargins(0, 0, 0, 0);
+    videoGrid->setHorizontalSpacing(8);
+    videoGrid->setVerticalSpacing(6);
+
+    // Row 0: 视频源 | 摄像头 + 刷新
+    auto *videoSrcLbl = makeFieldLabel(tr("Video Source"), videoCard);
+    ui->cameraFacingLabel->setText(tr("Camera"));
+    ui->cameraFacingLabel->setProperty("textTone", "sub");
+    ui->refreshCameraBtn->setText(tr("Refresh"));
+    ui->refreshCameraBtn->setCursor(Qt::PointingHandCursor);
+
+    auto *cameraRow = new QHBoxLayout();
+    cameraRow->setContentsMargins(0, 0, 0, 0);
+    cameraRow->setSpacing(6);
+    cameraRow->addWidget(ui->cameraFacingBox, 1);
+    cameraRow->addWidget(ui->refreshCameraBtn, 0);
+
+    videoGrid->addWidget(videoSrcLbl, 0, 0);
+    videoGrid->addWidget(ui->videoSourceBox, 0, 1);
+    videoGrid->addWidget(ui->cameraFacingLabel, 0, 2);
+    videoGrid->addLayout(cameraRow, 0, 3);
+
+    // Row 1: 比特率 | 最大尺寸
+    auto *bitRateLbl = makeFieldLabel(tr("Bit Rate"), videoCard);
+    auto *bitRateRow = new QHBoxLayout();
+    bitRateRow->setContentsMargins(0, 0, 0, 0);
+    bitRateRow->setSpacing(6);
+    ui->bitRateEdit->setMinimumWidth(64);
+    bitRateRow->addWidget(ui->bitRateEdit, 1);
+    bitRateRow->addWidget(ui->bitRateBox, 0);
+
+    auto *maxSizeLbl = makeFieldLabel(tr("Max Size"), videoCard);
+    videoGrid->addWidget(bitRateLbl, 1, 0);
+    videoGrid->addLayout(bitRateRow, 1, 1);
+    videoGrid->addWidget(maxSizeLbl, 1, 2);
+    videoGrid->addWidget(ui->maxSizeBox, 1, 3);
+
+    // Row 2: 录屏格式 | 锁定方向
+    auto *formatLbl = makeFieldLabel(tr("Record Format"), videoCard);
+    auto *orientLbl = makeFieldLabel(tr("Lock Orientation"), videoCard);
+    videoGrid->addWidget(formatLbl, 2, 0);
+    videoGrid->addWidget(ui->formatBox, 2, 1);
+    videoGrid->addWidget(orientLbl, 2, 2);
+    videoGrid->addWidget(ui->lockOrientationBox, 2, 3);
+
+    int nextRow = 3;
+#ifdef Q_OS_MACOS
+    ui->decodeModeLabel->setText(tr("Decode Mode"));
+    ui->decodeModeLabel->setProperty("textTone", "sub");
+    videoGrid->addWidget(ui->decodeModeLabel, nextRow, 0);
+    videoGrid->addWidget(ui->decodeModeBox, nextRow, 1, 1, 3);
+    ++nextRow;
+#endif
+
+    // Codec Mode Row
+    auto *codecModeLbl = makeFieldLabel(tr("Codec Mode"), videoCard);
+    auto *codecRow = new QHBoxLayout();
+    codecRow->setContentsMargins(0, 0, 0, 0);
+    codecRow->setSpacing(6);
+    ui->presetConfigBtn->setText(tr("Encoder Settings..."));
+    ui->presetConfigBtn->setCursor(Qt::PointingHandCursor);
+    codecRow->addWidget(ui->codecModeBox, 1);
+    codecRow->addWidget(ui->presetConfigBtn, 0);
+    videoGrid->addWidget(codecModeLbl, nextRow, 0);
+    videoGrid->addLayout(codecRow, nextRow, 1, 1, 3);
+
+    videoGrid->setColumnStretch(1, 1);
+    videoGrid->setColumnStretch(3, 1);
+    videoCardLayout->addLayout(videoGrid);
+    topCardsLayout->addWidget(videoCard);
+
+    // 卡片 2：录屏、键鼠脚本与 2x5 微卡片复选框
+    auto *optionsCard = new QFrame(m_startConfigCardsWidget);
+    optionsCard->setProperty("card", true);
+    auto *optionsCardLayout = new QVBoxLayout(optionsCard);
+    optionsCardLayout->setContentsMargins(10, 8, 10, 8);
+    optionsCardLayout->setSpacing(6);
+
+    auto *optionsTitleLbl = new QLabel(tr("Recording, Keymap & Runtime Options"), optionsCard);
+    optionsTitleLbl->setProperty("sectionTitle", true);
+    optionsCardLayout->addWidget(optionsTitleLbl);
+
+    auto *recordPathRow = new QHBoxLayout();
+    recordPathRow->setContentsMargins(0, 0, 0, 0);
+    recordPathRow->setSpacing(6);
+    auto *recordPathLbl = makeFieldLabel(tr("Record Path"), optionsCard);
+    ui->recordPathEdt->setPlaceholderText(tr("Select recording output directory..."));
+    ui->selectRecordPathBtn->setText(tr("Select Path"));
+    ui->selectRecordPathBtn->setCursor(Qt::PointingHandCursor);
+    recordPathRow->addWidget(recordPathLbl);
+    recordPathRow->addWidget(ui->recordPathEdt, 1);
+    recordPathRow->addWidget(ui->selectRecordPathBtn, 0);
+    optionsCardLayout->addLayout(recordPathRow);
+
+    auto *scriptRow = new QHBoxLayout();
+    scriptRow->setContentsMargins(0, 0, 0, 0);
+    scriptRow->setSpacing(6);
+    auto *scriptLbl = makeFieldLabel(tr("Keymap Script"), optionsCard);
+    ui->refreshGameScriptBtn->setText(tr("Refresh Script"));
+    ui->refreshGameScriptBtn->setCursor(Qt::PointingHandCursor);
+    ui->applyScriptBtn->setText(tr("Apply"));
+    ui->applyScriptBtn->setCursor(Qt::PointingHandCursor);
+    scriptRow->addWidget(scriptLbl);
+    scriptRow->addWidget(ui->gameBox, 1);
+    scriptRow->addWidget(ui->refreshGameScriptBtn, 0);
+    scriptRow->addWidget(ui->applyScriptBtn, 0);
+    optionsCardLayout->addLayout(scriptRow);
+
+    auto *checksGrid = new QGridLayout();
+    checksGrid->setContentsMargins(0, 2, 0, 0);
+    checksGrid->setHorizontalSpacing(6);
+    checksGrid->setVerticalSpacing(5);
+
+    QCheckBox *checkCards[10] = {
+        ui->fpsCheck,
+        ui->recordScreenCheck,
+        ui->notDisplayCheck,
+        ui->alwaysTopCheck,
+        ui->useReverseCheck,
+        ui->closeScreenCheck,
+        ui->framelessCheck,
+        ui->stayAwakeCheck,
+        ui->showToolbar,
+        ui->quitOnCloseCheck
+    };
+    for (int i = 0; i < 10; ++i) {
+        checkCards[i]->setProperty("checkCard", true);
+        checkCards[i]->setCursor(Qt::PointingHandCursor);
+        checkCards[i]->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        checksGrid->addWidget(checkCards[i], i / 5, i % 5);
+    }
+    for (int col = 0; col < 5; ++col) {
+        checksGrid->setColumnStretch(col, 1);
+    }
+    optionsCardLayout->addLayout(checksGrid);
+    topCardsLayout->addWidget(optionsCard);
+
+    m_startConfigTopScroll->setWidget(m_startConfigCardsWidget);
+    m_adbSplitter->addWidget(m_startConfigTopScroll);
+
+    // 下半区：ADB 命令与日志卡片
+    m_adbCard = new QFrame(m_adbSplitter);
+    m_adbCard->setProperty("card", true);
+    m_adbCard->setMinimumHeight(34);
+    m_adbCard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    auto *adbCardLayout = new QVBoxLayout(m_adbCard);
+    adbCardLayout->setContentsMargins(0, 0, 0, 0);
+    adbCardLayout->setSpacing(0);
+
+    m_adbHeaderWidget = new QWidget(m_adbCard);
+    m_adbHeaderWidget->setFixedHeight(32);
+    auto *adbHeaderLayout = new QHBoxLayout(m_adbHeaderWidget);
+    adbHeaderLayout->setContentsMargins(8, 0, 8, 0);
+    adbHeaderLayout->setSpacing(6);
+
+    m_adbCollapseBtn = new QToolButton(m_adbHeaderWidget);
+    m_adbCollapseBtn->setProperty("btnRole", "icon");
+    m_adbCollapseBtn->setFixedSize(22, 22);
+    m_adbCollapseBtn->setCursor(Qt::PointingHandCursor);
+    m_adbCollapseBtn->setToolTip(tr("Collapse / Expand ADB Panel"));
+    connect(m_adbCollapseBtn, &QToolButton::clicked, this, &Dialog::toggleAdbCollapsed);
+
+    m_adbTitleIconLabel = new QLabel(m_adbHeaderWidget);
+    m_adbTitleIconLabel->setFixedSize(14, 14);
+    auto *adbTitleLbl = new QLabel(tr("ADB Command & Log"), m_adbHeaderWidget);
+    adbTitleLbl->setProperty("sectionTitle", true);
+
+    m_adbMaximizeBtn = new QToolButton(m_adbHeaderWidget);
+    m_adbMaximizeBtn->setProperty("btnRole", "icon");
+    m_adbMaximizeBtn->setFixedSize(24, 24);
+    m_adbMaximizeBtn->setCursor(Qt::PointingHandCursor);
+    m_adbMaximizeBtn->setToolTip(tr("Maximize ADB Panel"));
+    connect(m_adbMaximizeBtn, &QToolButton::clicked, this, &Dialog::toggleAdbMaximized);
+
+    adbHeaderLayout->addWidget(m_adbCollapseBtn);
+    adbHeaderLayout->addWidget(m_adbTitleIconLabel);
+    adbHeaderLayout->addWidget(adbTitleLbl);
+    adbHeaderLayout->addStretch(1);
+    adbHeaderLayout->addWidget(m_adbMaximizeBtn);
+    adbCardLayout->addWidget(m_adbHeaderWidget);
+
+    m_adbBodyWidget = new QWidget(m_adbCard);
+    auto *adbBodyLayout = new QVBoxLayout(m_adbBodyWidget);
+    adbBodyLayout->setContentsMargins(10, 4, 10, 8);
+    adbBodyLayout->setSpacing(6);
+
+    auto *adbCmdRow = new QHBoxLayout();
+    adbCmdRow->setContentsMargins(0, 0, 0, 0);
+    adbCmdRow->setSpacing(6);
+    ui->adbCommandBtn->setText(tr("Execute"));
+    ui->adbCommandBtn->setProperty("btnRole", "primary");
+    ui->adbCommandBtn->setCursor(Qt::PointingHandCursor);
+    ui->stopAdbBtn->setText(tr("Terminate"));
+    ui->stopAdbBtn->setCursor(Qt::PointingHandCursor);
+    ui->clearOut->setText(tr("Clear"));
+    ui->clearOut->setCursor(Qt::PointingHandCursor);
+    adbCmdRow->addWidget(ui->adbCommandEdt, 1);
+    adbCmdRow->addWidget(ui->adbCommandBtn);
+    adbCmdRow->addWidget(ui->stopAdbBtn);
+    adbCmdRow->addWidget(ui->clearOut);
+    adbBodyLayout->addLayout(adbCmdRow);
+
+    QFont monoFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    monoFont.setPointSize(11);
+    ui->outEdit->setFont(monoFont);
+    ui->outEdit->setReadOnly(true);
+    ui->outEdit->setPlaceholderText(tr("ADB command output and runtime logs will appear here..."));
+    ui->outEdit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    ui->outEdit->setMinimumHeight(72);
+    adbBodyLayout->addWidget(ui->outEdit, 1);
+
+    adbCardLayout->addWidget(m_adbBodyWidget, 1);
+    m_adbSplitter->addWidget(m_adbCard);
+
+    // 拉伸窗口时新增高度全部分配给下方 ADB 日志区
+    m_adbSplitter->setStretchFactor(0, 0);
+    m_adbSplitter->setStretchFactor(1, 1);
+
+    startConfigLayout->addWidget(m_adbSplitter, 1);
+
+    // ---------- Tab 2: 高级显示 ----------
+    auto *advancedDisplayPage = new QWidget(m_configTabs);
+    auto *advancedDisplayPageLayout = new QVBoxLayout(advancedDisplayPage);
+    advancedDisplayPageLayout->setContentsMargins(0, 0, 0, 0);
+    auto *displayScroll = new QScrollArea(advancedDisplayPage);
+    displayScroll->setWidgetResizable(true);
+    displayScroll->setFrameShape(QFrame::NoFrame);
+    auto *displayScrollContent = new QWidget(displayScroll);
+    auto *advancedDisplayLayout = new QVBoxLayout(displayScrollContent);
     advancedDisplayLayout->setContentsMargins(0, 0, 0, 0);
-
-    ui->verticalLayout_5->removeWidget(ui->adbGroupBox);
-    ui->verticalLayout_5->removeWidget(ui->outEdit);
-    ui->verticalLayout_6->removeWidget(ui->configGroupBox);
-    ui->verticalLayout_6->removeWidget(ui->usbGroupBox);
-    ui->verticalLayout_6->removeWidget(ui->wirelessGroupBox);
-    ui->verticalLayout_6->removeWidget(m_advancedDisplayGroup);
-    delete ui->verticalLayout_6->takeAt(0);
-
-    ui->verticalLayout_5->addWidget(ui->usbGroupBox);
-    ui->verticalLayout_5->addWidget(ui->wirelessGroupBox);
-    startConfigLayout->addWidget(ui->configGroupBox);
-    startConfigLayout->addWidget(ui->adbGroupBox);
-    startConfigLayout->addWidget(ui->outEdit, 1);
+    advancedDisplayLayout->setSpacing(8);
     advancedDisplayLayout->addWidget(m_advancedDisplayGroup);
-    advancedDisplayLayout->addStretch();
-    initAdvancedConfigUi(advancedConfigPage);
-    configTabs->addTab(startConfigPage, tr("Start Config"));
-    configTabs->addTab(advancedDisplayPage, tr("Advanced Display"));
-    configTabs->addTab(advancedConfigPage, tr("Advanced Config"));
-    configTabs->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
-    ui->verticalLayout_6->addWidget(configTabs);
+    advancedDisplayLayout->addStretch(1);
+    displayScroll->setWidget(displayScrollContent);
+    advancedDisplayPageLayout->addWidget(displayScroll);
 
-    ui->leftWidget->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Preferred);
-    ui->leftWidget->setMinimumWidth(0);
-    ui->horizontalLayout_11->setStretch(0, 1);
-    ui->horizontalLayout_11->setStretch(1, 2);
-    ui->horizontalLayout->setStretch(0, 1);
-    ui->horizontalLayout->setStretch(2, 0);
+    // ---------- Tab 3: 应用配置 ----------
+    auto *advancedConfigPage = new QWidget(m_configTabs);
+    initAdvancedConfigUi(advancedConfigPage);
+
+    m_configTabs->addTab(startConfigPage, tr("Start Config"));
+    m_configTabs->addTab(advancedDisplayPage, tr("Advanced Display"));
+    m_configTabs->addTab(advancedConfigPage, tr("Application Config"));
+    ui->verticalLayout_6->addWidget(m_configTabs, 1);
+
+    // 隐藏已抽空复用的旧 .ui 容器（保留指针与 connectSlotsByName 完整性）
+    ui->useSingleModeCheck->hide();
+    ui->connectedPhoneList->hide();
+    ui->simpleGroupBox->hide();
+    ui->usbGroupBox->hide();
+    ui->wirelessGroupBox->hide();
+    ui->configGroupBox->hide();
+    ui->adbGroupBox->hide();
 
     for (QComboBox *comboBox : findChildren<QComboBox *>()) {
         comboBox->view()->setItemDelegate(new ComboBoxItemDelegate(comboBox->view()));
     }
 
-    QSizePolicy simpleModePolicy = ui->simpleGroupBox->sizePolicy();
-    simpleModePolicy.setVerticalPolicy(QSizePolicy::Expanding);
-    ui->simpleGroupBox->setSizePolicy(simpleModePolicy);
-
-    QSizePolicy logPolicy = ui->outEdit->sizePolicy();
-    logPolicy.setVerticalPolicy(QSizePolicy::Expanding);
-    ui->outEdit->setSizePolicy(logPolicy);
-    ui->verticalLayout_5->setStretch(0, 0);
-    ui->verticalLayout_5->setStretch(1, 1);
-    ui->verticalLayout_5->setStretch(2, 0);
-    ui->verticalLayout_5->setStretch(3, 0);
-    ui->verticalLayout_4->setStretch(2, 1);
-    ui->verticalLayout_6->setStretch(0, 1);
+    setMinimumSize(900, 640);
+    resize(1040, 700);
 }
 
 void Dialog::initAdvancedDisplayUi()
@@ -627,11 +1293,33 @@ void Dialog::initAdvancedConfigUi(QWidget *parent)
     auto *contentLayout = new QVBoxLayout(content);
     contentLayout->setContentsMargins(0, 0, 0, 0);
 
-    auto *group = new QGroupBox(tr("Application configuration"), content);
-    auto *layout = new QFormLayout(group);
+    auto *card = new QFrame(content);
+    card->setProperty("card", true);
+    auto *cardOuterLayout = new QVBoxLayout(card);
+    cardOuterLayout->setContentsMargins(12, 10, 12, 12);
+    cardOuterLayout->setSpacing(10);
+
+    auto *cardTitleLbl = new QLabel(tr("Application configuration"), card);
+    cardTitleLbl->setProperty("sectionTitle", true);
+    cardOuterLayout->addWidget(cardTitleLbl);
+
+    auto *layout = new QFormLayout();
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(8);
     layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 
-    m_configLanguageBox = new QComboBox(group);
+    m_configThemeBox = new QComboBox(card);
+    m_configThemeBox->addItem(tr("Pro Dark"), "dark");
+    m_configThemeBox->addItem(tr("Pro Light"), "light");
+    m_configThemeBox->setToolTip(tr("Takes effect immediately."));
+    connect(m_configThemeBox, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
+        const QString theme = m_configThemeBox->itemData(index).toString();
+        ThemeManager::instance().applyTheme(theme);
+        Config::getInstance().setTheme(theme);
+    });
+    layout->addRow(tr("Theme"), m_configThemeBox);
+
+    m_configLanguageBox = new QComboBox(card);
     m_configLanguageBox->addItem(tr("Automatic"), "Auto");
     m_configLanguageBox->addItem("简体中文", "zh_CN");
     m_configLanguageBox->addItem("English", "en_US");
@@ -639,26 +1327,26 @@ void Dialog::initAdvancedConfigUi(QWidget *parent)
     m_configLanguageBox->addItem("한국어", "ko_KR");
     layout->addRow(tr("Language"), m_configLanguageBox);
 
-    m_configTitleEdit = new QLineEdit(group);
+    m_configTitleEdit = new QLineEdit(card);
     layout->addRow(tr("Window title"), m_configTitleEdit);
 
-    m_configPushPathEdit = new QLineEdit(group);
+    m_configPushPathEdit = new QLineEdit(card);
     m_configPushPathEdit->setPlaceholderText("/sdcard/");
     layout->addRow(tr("Push file path"), m_configPushPathEdit);
 
-    m_configMaxFpsSpin = new QSpinBox(group);
+    m_configMaxFpsSpin = new QSpinBox(card);
     m_configMaxFpsSpin->setRange(0, 1000);
     m_configMaxFpsSpin->setSpecialValueText(tr("Unlimited"));
     layout->addRow(tr("Maximum FPS"), m_configMaxFpsSpin);
 
-    m_configRenderExpiredCheck = new QCheckBox(tr("Render expired video frames"), group);
+    m_configRenderExpiredCheck = new QCheckBox(tr("Render expired video frames"), card);
     layout->addRow(m_configRenderExpiredCheck);
 
-    m_configAutoDiscoverWirelessCheck = new QCheckBox(tr("Auto-discover wireless debugging devices (mDNS)"), group);
+    m_configAutoDiscoverWirelessCheck = new QCheckBox(tr("Auto-discover wireless debugging devices (mDNS)"), card);
     m_configAutoDiscoverWirelessCheck->setToolTip(tr("Takes effect immediately after saving."));
     layout->addRow(m_configAutoDiscoverWirelessCheck);
 
-    m_configOpenGlBox = new QComboBox(group);
+    m_configOpenGlBox = new QComboBox(card);
     m_configOpenGlBox->addItem(tr("Automatic"), -1);
     m_configOpenGlBox->addItem(tr("Software OpenGL"), 0);
     m_configOpenGlBox->addItem(tr("OpenGL ES"), 1);
@@ -666,23 +1354,23 @@ void Dialog::initAdvancedConfigUi(QWidget *parent)
     m_configOpenGlBox->setToolTip(tr("Takes effect after restarting QtScrcpy."));
     layout->addRow(tr("OpenGL backend"), m_configOpenGlBox);
 
-    m_configServerPathEdit = new QLineEdit(group);
+    m_configServerPathEdit = new QLineEdit(card);
     m_configServerPathEdit->setPlaceholderText("/data/local/tmp/scrcpy-server.jar");
     layout->addRow(tr("Device server path"), m_configServerPathEdit);
 
-    m_configAdbPathEdit = new QLineEdit(group);
+    m_configAdbPathEdit = new QLineEdit(card);
     m_configAdbPathEdit->setPlaceholderText(tr("Use bundled ADB"));
     layout->addRow(tr("ADB executable"), m_configAdbPathEdit);
 
-    m_configCodecOptionsEdit = new QLineEdit(group);
+    m_configCodecOptionsEdit = new QLineEdit(card);
     m_configCodecOptionsEdit->setPlaceholderText("profile=1,level=2");
     layout->addRow(tr("Codec options"), m_configCodecOptionsEdit);
 
-    m_configCodecNameEdit = new QLineEdit(group);
+    m_configCodecNameEdit = new QLineEdit(card);
     m_configCodecNameEdit->setPlaceholderText("OMX.qcom.video.encoder.avc");
     layout->addRow(tr("Codec name"), m_configCodecNameEdit);
 
-    m_configLogLevelBox = new QComboBox(group);
+    m_configLogLevelBox = new QComboBox(card);
     m_configLogLevelBox->addItem("verbose", "verbose");
     m_configLogLevelBox->addItem("debug", "debug");
     m_configLogLevelBox->addItem("info", "info");
@@ -690,17 +1378,26 @@ void Dialog::initAdvancedConfigUi(QWidget *parent)
     m_configLogLevelBox->addItem("error", "error");
     layout->addRow(tr("Log level"), m_configLogLevelBox);
 
+    cardOuterLayout->addLayout(layout);
+    cardOuterLayout->addWidget(makeHorizontalDivider(card));
+
     auto *buttons = new QHBoxLayout();
-    auto *openConfigButton = new QPushButton(tr("Open Config Directory"), group);
-    auto *openKeymapButton = new QPushButton(tr("Open Keymap Directory"), group);
-    auto *saveButton = new QPushButton(tr("Save"), group);
+    buttons->setContentsMargins(0, 0, 0, 0);
+    buttons->setSpacing(8);
+    auto *openConfigButton = new QPushButton(tr("Open Config Directory"), card);
+    auto *openKeymapButton = new QPushButton(tr("Open Keymap Directory"), card);
+    auto *saveButton = new QPushButton(tr("Save"), card);
+    saveButton->setProperty("btnRole", "primary");
+    openConfigButton->setCursor(Qt::PointingHandCursor);
+    openKeymapButton->setCursor(Qt::PointingHandCursor);
+    saveButton->setCursor(Qt::PointingHandCursor);
     buttons->addWidget(openConfigButton);
     buttons->addWidget(openKeymapButton);
-    buttons->addStretch();
+    buttons->addStretch(1);
     buttons->addWidget(saveButton);
-    layout->addRow(buttons);
+    cardOuterLayout->addLayout(buttons);
 
-    contentLayout->addWidget(group);
+    contentLayout->addWidget(card);
     contentLayout->addStretch();
     scrollArea->setWidget(content);
     pageLayout->addWidget(scrollArea);
@@ -718,6 +1415,11 @@ void Dialog::initAdvancedConfigUi(QWidget *parent)
 void Dialog::loadAdvancedConfig()
 {
     Config &config = Config::getInstance();
+    if (m_configThemeBox) {
+        m_configThemeBox->blockSignals(true);
+        m_configThemeBox->setCurrentIndex(qMax(0, m_configThemeBox->findData(config.getTheme())));
+        m_configThemeBox->blockSignals(false);
+    }
     m_configLanguageBox->setCurrentIndex(qMax(0, m_configLanguageBox->findData(config.getLanguage())));
     m_configTitleEdit->setText(config.getTitle());
     m_configPushPathEdit->setText(config.getPushFilePath());
@@ -740,6 +1442,9 @@ void Dialog::saveAdvancedConfig()
     }
 
     QMap<QString, QVariant> values;
+    if (m_configThemeBox) {
+        values.insert("Theme", m_configThemeBox->currentData());
+    }
     values.insert("Language", m_configLanguageBox->currentData());
     values.insert("WindowTitle", m_configTitleEdit->text().trimmed());
     values.insert("PushFilePath", pushPath);
@@ -755,8 +1460,11 @@ void Dialog::saveAdvancedConfig()
 
     const bool wasAutoDiscoverEnabled = Config::getInstance().getAutoDiscoverWireless();
     if (!Config::getInstance().updateCommonConfig(values)) {
-        QMessageBox::warning(this, tr("Save failed"), tr("Unable to save config.ini."));
+        StyledMessageBox::warning(this, tr("Save failed"), tr("Unable to save config.ini."));
         return;
+    }
+    if (m_configThemeBox) {
+        ThemeManager::instance().applyTheme(m_configThemeBox->currentData().toString());
     }
     m_configPushPathEdit->setText(pushPath);
     if (m_configAutoDiscoverWirelessCheck->isChecked()) {
@@ -768,14 +1476,14 @@ void Dialog::saveAdvancedConfig()
     } else {
         stopMdnsDiscovery();
     }
-    QMessageBox::information(this, tr("Configuration saved"),
-                             tr("The settings were saved to config.ini. Restart QtScrcpy for all changes to take effect."));
+    StyledMessageBox::information(this, tr("Configuration saved"),
+                                  tr("The settings were saved to config.ini. Restart QtScrcpy for all changes to take effect."));
 }
 
 void Dialog::openUserDirectory(const QString &path)
 {
     if (!QDir().mkpath(path) || !QDesktopServices::openUrl(QUrl::fromLocalFile(path))) {
-        QMessageBox::warning(this, tr("Open directory failed"), path);
+        StyledMessageBox::warning(this, tr("Open directory failed"), path);
     }
 }
 
@@ -853,6 +1561,7 @@ void Dialog::updateBootConfig(bool toView)
             updateAdvancedDisplayUi();
         }
         updateVideoSourceUi();
+        updateRecordUiState();
     } else {
         UserBootConfig config = Config::getInstance().getUserBootConfig();
 
@@ -1075,6 +1784,7 @@ void Dialog::updateVideoSourceUi()
     if (m_advancedDisplayGroup) {
         m_advancedDisplayGroup->setEnabled(!camera);
     }
+    updateDeviceControlsEnabled();
 }
 
 void Dialog::on_videoSourceBox_currentIndexChanged(int)
@@ -1563,10 +2273,31 @@ void Dialog::onDeviceConnected(bool success, const QString &serial, const QStrin
 #endif
 
     GroupController::instance().addDevice(serial);
+
+    detachFpsObserver(serial);
+    if (auto device = qsc::IDeviceManage::getInstance().getDevice(serial)) {
+        auto *observer = new DeviceFpsObserver(this, serial);
+        device->registerDeviceObserver(observer);
+        m_fpsObservers.insert(serial, observer);
+    }
+    m_mirroringSerials.insert(serial);
+    m_mirroringFps.insert(serial, 0);
+    if (m_deviceListPanel) {
+        m_deviceListPanel->setDeviceMirrorState(serial, true, 0);
+    }
+    updateDeviceControlsEnabled();
 }
 
 void Dialog::onDeviceDisconnected(QString serial)
 {
+    detachFpsObserver(serial);
+    m_mirroringSerials.remove(serial);
+    m_mirroringFps.remove(serial);
+    if (m_deviceListPanel) {
+        m_deviceListPanel->setDeviceMirrorState(serial, false, 0);
+    }
+    updateDeviceControlsEnabled();
+
     GroupController::instance().removeDevice(serial);
     auto device = qsc::IDeviceManage::getInstance().getDevice(serial);
     if (!device) {
@@ -1699,7 +2430,7 @@ void Dialog::on_selectRecordPathBtn_clicked()
 void Dialog::on_recordPathEdt_textChanged(const QString &arg1)
 {
     ui->recordPathEdt->setToolTip(arg1.trimmed());
-    ui->notDisplayCheck->setCheckable(!arg1.trimmed().isEmpty());
+    updateRecordUiState();
 }
 
 void Dialog::on_adbCommandBtn_clicked()
@@ -1759,15 +2490,14 @@ void Dialog::on_applyScriptBtn_clicked()
 
 void Dialog::on_recordScreenCheck_clicked(bool checked)
 {
-    if (!checked) {
-        return;
+    if (checked) {
+        QString fileDir(ui->recordPathEdt->text().trimmed());
+        if (fileDir.isEmpty()) {
+            qWarning() << "please select record save path!!!";
+            ui->recordScreenCheck->setChecked(false);
+        }
     }
-
-    QString fileDir(ui->recordPathEdt->text().trimmed());
-    if (fileDir.isEmpty()) {
-        qWarning() << "please select record save path!!!";
-        ui->recordScreenCheck->setChecked(false);
-    }
+    updateRecordUiState();
 }
 
 void Dialog::on_usbConnectBtn_clicked()
@@ -1857,10 +2587,13 @@ void Dialog::on_connectedPhoneList_itemDoubleClicked(QListWidgetItem *item)
 void Dialog::on_updateNameBtn_clicked()
 {
     if (ui->serialBox->count() != 0) {
-        if (ui->userNameEdt->text().isEmpty()) {
-            Config::getInstance().setNickName(ui->serialBox->currentText(), "Phone");
-        } else {
-            Config::getInstance().setNickName(ui->serialBox->currentText(), ui->userNameEdt->text());
+        const QString serial = ui->serialBox->currentText().trimmed();
+        const QString nickName = ui->userNameEdt->text().isEmpty()
+            ? QStringLiteral("Phone")
+            : ui->userNameEdt->text();
+        Config::getInstance().setNickName(serial, nickName);
+        if (m_deviceListPanel) {
+            m_deviceListPanel->setDeviceNickName(serial, nickName);
         }
 
         on_updateDevice_clicked();
@@ -1873,18 +2606,61 @@ void Dialog::on_updateNameBtn_clicked()
 
 void Dialog::on_useSingleModeCheck_clicked()
 {
-    if (ui->useSingleModeCheck->isChecked()) {
+    const bool simple = ui->useSingleModeCheck->isChecked();
+    if (simple) {
+        if (ui->rightWidget->isVisible() && width() >= 700) {
+            m_lastFullWidth = width();
+        }
         ui->rightWidget->hide();
+        ui->leftWidget->setMinimumWidth(352);
+        ui->leftWidget->setMaximumWidth(QWIDGETSIZE_MAX);
+        setMinimumWidth(372);
+        const int targetH = qMax(height(), 680);
+        if (layout()) {
+            layout()->activate();
+        }
+        adjustSize();
+        resize(372, targetH);
     } else {
+        ui->leftWidget->setFixedWidth(348);
         ui->rightWidget->show();
+        setMinimumWidth(900);
+        const int targetW = qMax(m_lastFullWidth, 1020);
+        const int targetH = qMax(height(), 680);
+        if (layout()) {
+            layout()->activate();
+        }
+        resize(targetW, targetH);
+        if (!m_adbCollapsed && !m_adbMaximized) {
+            QTimer::singleShot(0, this, [this]() { applyInitialAdbSplitSizes(); });
+        }
     }
 
-    adjustSize();
+    updateSimpleModeButton();
+    if (m_topVersionBadge) {
+        m_topVersionBadge->setVisible(!simple);
+    }
+    if (m_topStatusBadge && WindowChrome::supportsUnifiedTitleBar()) {
+        m_topStatusBadge->setVisible(!simple);
+    }
 }
 
 void Dialog::on_serialBox_currentIndexChanged(const QString &arg1)
 {
-    ui->userNameEdt->setText(Config::getInstance().getNickName(arg1));
+    const QString serial = arg1.trimmed();
+    ui->userNameEdt->setText(serial.isEmpty() ? QString() : Config::getInstance().getNickName(serial));
+
+    QString ip;
+    QString port;
+    if (parseWirelessEndpoint(serial, ip, port)) {
+        ui->deviceIpEdt->setEditText(ip);
+        ui->devicePortEdt->setEditText(port);
+    }
+
+    if (m_deviceListPanel && !serial.isEmpty()) {
+        m_deviceListPanel->selectSerial(serial);
+    }
+    updateDeviceControlsEnabled();
 }
 
 quint32 Dialog::getBitRate()
@@ -1951,6 +2727,7 @@ void Dialog::loadIpHistory()
         ui->deviceIpEdt->lineEdit()->setMaxLength(128);
         ui->deviceIpEdt->lineEdit()->setPlaceholderText("192.168.0.1");
     }
+    updateWirelessHistoryMenu();
 }
 
 void Dialog::saveIpHistory(const QString &ip)
@@ -1994,6 +2771,7 @@ void Dialog::loadPortHistory()
         ui->devicePortEdt->lineEdit()->setMaxLength(6);
         ui->devicePortEdt->lineEdit()->setPlaceholderText("5555");
     }
+    updateWirelessHistoryMenu();
 }
 
 void Dialog::savePortHistory(const QString &port)
@@ -2139,5 +2917,425 @@ void Dialog::syncPresetLevelToUi()
     int maxSizeIdx = preset.levelMaxSizeIndex(level);
     if (maxSizeIdx >= 0) {
         ui->maxSizeBox->setCurrentIndex(maxSizeIdx);
+    }
+}
+
+void Dialog::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    WindowChrome::applyWindowChrome(this, ThemeManager::instance().isDark(), WindowChrome::supportsUnifiedTitleBar());
+    if (!m_initialSplitApplied) {
+        m_initialSplitApplied = true;
+        QTimer::singleShot(0, this, [this]() { applyInitialAdbSplitSizes(); });
+    }
+}
+
+void Dialog::updateRecordUiState()
+{
+    const bool hasPath = !ui->recordPathEdt->text().trimmed().isEmpty();
+    const bool recordOn = ui->recordScreenCheck->isChecked() && hasPath;
+    ui->notDisplayCheck->setCheckable(true);
+    ui->notDisplayCheck->setEnabled(recordOn);
+    if (!recordOn && ui->notDisplayCheck->isChecked()) {
+        ui->notDisplayCheck->setChecked(false);
+    }
+}
+
+DeviceConnType Dialog::classifyDeviceConnType(const QString &serial) const
+{
+    if (serial.contains(QStringLiteral("._adb-tls-connect._tcp"))
+        || m_mdnsEndpoints.contains(serial)) {
+        return DeviceConnType::Mdns;
+    }
+
+    QString ip;
+    QString port;
+    if (parseWirelessEndpoint(serial, ip, port)) {
+        return DeviceConnType::Wifi;
+    }
+    return DeviceConnType::Usb;
+}
+
+bool Dialog::parseWirelessEndpoint(const QString &serial, QString &ip, QString &port)
+{
+    static const QRegularExpression endpointRe(
+        QStringLiteral("^((?:\\d{1,3}\\.){3}\\d{1,3}|\\[[0-9a-fA-F:]+\\]):(\\d{1,5})$"));
+    const QRegularExpressionMatch match = endpointRe.match(serial.trimmed());
+    if (!match.hasMatch()) {
+        return false;
+    }
+    bool ok = false;
+    const uint portNum = match.captured(2).toUInt(&ok);
+    if (!ok || portNum < 1u || portNum > 65535u) {
+        return false;
+    }
+    ip = match.captured(1);
+    port = match.captured(2);
+    return true;
+}
+
+void Dialog::onDevicePanelSelectionChanged(const QString &serial)
+{
+    const QString trimmed = serial.trimmed();
+    if (!trimmed.isEmpty()) {
+        const int idx = ui->serialBox->findText(trimmed);
+        if (idx >= 0 && ui->serialBox->currentIndex() != idx) {
+            ui->serialBox->blockSignals(true);
+            ui->serialBox->setCurrentIndex(idx);
+            ui->serialBox->blockSignals(false);
+        }
+        ui->userNameEdt->setText(Config::getInstance().getNickName(trimmed));
+
+        QString ip;
+        QString port;
+        if (parseWirelessEndpoint(trimmed, ip, port)) {
+            ui->deviceIpEdt->setEditText(ip);
+            ui->devicePortEdt->setEditText(port);
+        }
+    } else {
+        ui->userNameEdt->clear();
+    }
+    updateDeviceControlsEnabled();
+}
+
+void Dialog::onDevicePanelDoubleClicked(const QString &serial)
+{
+    const QString trimmed = serial.trimmed();
+    if (trimmed.isEmpty()) {
+        return;
+    }
+    const int idx = ui->serialBox->findText(trimmed);
+    if (idx >= 0) {
+        ui->serialBox->setCurrentIndex(idx);
+    }
+    if (m_mirroringSerials.contains(trimmed)
+        || !qsc::IDeviceManage::getInstance().getDevice(trimmed).isNull()) {
+        on_stopServerBtn_clicked();
+    } else {
+        on_startServerBtn_clicked();
+    }
+}
+
+void Dialog::onDeviceCountsChanged(int total, int mirroring)
+{
+    updateStatusBadges(total, mirroring);
+}
+
+void Dialog::updateStatusBadges(int total, int mirroring)
+{
+    if (m_deviceCountBadge) {
+        m_deviceCountBadge->setText(QString::number(total));
+        m_deviceCountBadge->setProperty("badgeTone", mirroring > 0 ? "success" : (total > 0 ? "primary" : "muted"));
+        ThemeManager::repolish(m_deviceCountBadge);
+    }
+
+    if (m_topStatusBadge) {
+        if (mirroring > 0) {
+            m_topStatusBadge->setText(tr("%1 mirroring").arg(mirroring));
+            m_topStatusBadge->setProperty("badgeTone", "success");
+        } else if (total > 0) {
+            m_topStatusBadge->setText(tr("%1 standby").arg(total));
+            m_topStatusBadge->setProperty("badgeTone", "muted");
+        } else {
+            m_topStatusBadge->setText(tr("0 devices online"));
+            m_topStatusBadge->setProperty("badgeTone", "muted");
+        }
+        ThemeManager::repolish(m_topStatusBadge);
+    }
+}
+
+void Dialog::updateDeviceControlsEnabled()
+{
+    const bool hasDevices = ui->serialBox->count() > 0;
+    const bool camera = ui->videoSourceBox->currentIndex() == qsc::VIDEO_SOURCE_CAMERA;
+    const QString curSerial = ui->serialBox->currentText().trimmed();
+    const bool curMirroring = !curSerial.isEmpty() && m_mirroringSerials.contains(curSerial);
+    const bool anyMirroring = !m_mirroringSerials.isEmpty();
+
+    ui->userNameEdt->setEnabled(hasDevices);
+    ui->updateNameBtn->setEnabled(hasDevices);
+    ui->serialBox->setEnabled(hasDevices);
+    ui->startServerBtn->setEnabled(hasDevices);
+    ui->stopServerBtn->setEnabled(hasDevices);
+    ui->stopAllServerBtn->setEnabled(hasDevices || anyMirroring);
+    ui->getIPBtn->setEnabled(hasDevices);
+    ui->startAdbdBtn->setEnabled(hasDevices);
+    ui->installSndcpyBtn->setEnabled(hasDevices && !camera);
+    ui->startAudioBtn->setEnabled(hasDevices && !camera);
+    ui->stopAudioBtn->setEnabled(hasDevices);
+
+    const QVariant prevRole = ui->stopServerBtn->property("btnRole");
+    const QVariant nextRole = curMirroring ? QVariant(QStringLiteral("danger")) : QVariant();
+    if (prevRole != nextRole) {
+        ui->stopServerBtn->setProperty("btnRole", nextRole);
+        ThemeManager::repolish(ui->stopServerBtn);
+    }
+}
+
+void Dialog::updateSimpleModeButton()
+{
+    if (!m_simpleModeBtn) {
+        return;
+    }
+    const bool simple = ui->useSingleModeCheck->isChecked();
+    m_simpleModeBtn->setText(simple ? tr("Expand Full Mode") : tr("Simple Mode"));
+    m_simpleModeBtn->setProperty("active", simple);
+    ThemeManager::repolish(m_simpleModeBtn);
+
+    const ThemeTokens &t = ThemeManager::instance().tokens();
+    m_simpleModeBtn->setIcon(ThemeManager::instance().icon(
+        QStringLiteral("panel-left"), simple ? t.primary : t.textSub, 14));
+    m_simpleModeBtn->setIconSize(QSize(14, 14));
+}
+
+void Dialog::updateWirelessHistoryMenu()
+{
+    if (!m_clearHistoryBtn || !m_clearIpHistoryAction
+        || !m_clearPortHistoryAction || !m_clearAllHistoryAction) {
+        return;
+    }
+    const int ipCount = Config::getInstance().getIpHistory().size();
+    const int portCount = Config::getInstance().getPortHistory().size();
+    const bool hasAny = (ipCount > 0) || (portCount > 0);
+
+    m_clearIpHistoryAction->setText(tr("Clear IP History (%1)").arg(ipCount));
+    m_clearIpHistoryAction->setEnabled(ipCount > 0);
+
+    m_clearPortHistoryAction->setText(tr("Clear Port History (%1)").arg(portCount));
+    m_clearPortHistoryAction->setEnabled(portCount > 0);
+
+    m_clearAllHistoryAction->setEnabled(hasAny);
+    m_clearHistoryBtn->setEnabled(hasAny);
+}
+
+void Dialog::refreshThemeVisuals()
+{
+    ThemeManager &tm = ThemeManager::instance();
+    const ThemeTokens &t = tm.tokens();
+
+    updateSimpleModeButton();
+
+    ui->usbConnectBtn->setIcon(tm.icon(QStringLiteral("usb"), QColor(QStringLiteral("#ffffff")), 15));
+    ui->usbConnectBtn->setIconSize(QSize(15, 15));
+    ui->wifiConnectBtn->setIcon(tm.icon(QStringLiteral("wifi"), t.text, 15));
+    ui->wifiConnectBtn->setIconSize(QSize(15, 15));
+
+    if (m_deviceHeaderRefreshBtn) {
+        m_deviceHeaderRefreshBtn->setIcon(tm.icon(QStringLiteral("refresh"), t.textSub, 14));
+        m_deviceHeaderRefreshBtn->setIconSize(QSize(14, 14));
+    }
+    if (m_clearHistoryBtn) {
+        m_clearHistoryBtn->setIcon(tm.icon(QStringLiteral("trash"), t.textSub, 13));
+        m_clearHistoryBtn->setIconSize(QSize(13, 13));
+    }
+    if (m_configTabs) {
+        m_configTabs->setTabIcon(0, tm.icon(QStringLiteral("sliders"), t.textSub, 14));
+        m_configTabs->setTabIcon(1, tm.icon(QStringLiteral("monitor"), t.textSub, 14));
+        m_configTabs->setTabIcon(2, tm.icon(QStringLiteral("settings"), t.textSub, 14));
+        m_configTabs->setIconSize(QSize(14, 14));
+    }
+    if (m_adbTitleIconLabel) {
+        m_adbTitleIconLabel->setPixmap(tm.pixmap(QStringLiteral("terminal"), t.textSub, QSize(14, 14)));
+    }
+    if (m_adbCollapseBtn) {
+        m_adbCollapseBtn->setIcon(tm.icon(
+            m_adbCollapsed ? QStringLiteral("chevron-right") : QStringLiteral("chevron-down"),
+            t.textSub, 14));
+        m_adbCollapseBtn->setIconSize(QSize(14, 14));
+    }
+    if (m_adbMaximizeBtn) {
+        m_adbMaximizeBtn->setIcon(tm.icon(
+            m_adbMaximized ? QStringLiteral("restore") : QStringLiteral("maximize"),
+            t.textSub, 14));
+        m_adbMaximizeBtn->setIconSize(QSize(14, 14));
+    }
+
+    ui->selectRecordPathBtn->setIcon(tm.icon(QStringLiteral("folder"), t.textSub, 14));
+    ui->selectRecordPathBtn->setIconSize(QSize(14, 14));
+    ui->refreshCameraBtn->setIcon(tm.icon(QStringLiteral("refresh"), t.textSub, 13));
+    ui->refreshCameraBtn->setIconSize(QSize(13, 13));
+    ui->refreshGameScriptBtn->setIcon(tm.icon(QStringLiteral("refresh"), t.textSub, 13));
+    ui->refreshGameScriptBtn->setIconSize(QSize(13, 13));
+    if (m_refreshAppsBtn) {
+        m_refreshAppsBtn->setIcon(tm.icon(QStringLiteral("refresh"), t.textSub, 13));
+        m_refreshAppsBtn->setIconSize(QSize(13, 13));
+    }
+
+    if (m_configThemeBox) {
+        const int idx = m_configThemeBox->findData(tm.themeName());
+        if (idx >= 0 && m_configThemeBox->currentIndex() != idx) {
+            m_configThemeBox->blockSignals(true);
+            m_configThemeBox->setCurrentIndex(idx);
+            m_configThemeBox->blockSignals(false);
+        }
+    }
+}
+
+int Dialog::startConfigTopNaturalHeight() const
+{
+    if (!m_startConfigCardsWidget) {
+        return 380;
+    }
+    if (QLayout *l = m_startConfigCardsWidget->layout()) {
+        l->activate();
+    }
+    const int hintH = m_startConfigCardsWidget->sizeHint().height();
+    return qMax(260, hintH + 2);
+}
+
+void Dialog::applyInitialAdbSplitSizes()
+{
+    if (!m_adbSplitter || m_adbCollapsed || m_adbMaximized) {
+        return;
+    }
+    const int totalH = m_adbSplitter->height();
+    if (totalH <= 0) {
+        return;
+    }
+    const int handleH = m_adbSplitter->handleWidth();
+    const int usableH = qMax(200, totalH - handleH);
+    const int naturalTop = startConfigTopNaturalHeight();
+    const int topH = qMin(naturalTop, qMax(100, usableH - 120));
+    const int bottomH = qMax(120, usableH - topH);
+    m_adbSplitter->setSizes(QList<int>() << topH << bottomH);
+}
+
+void Dialog::onAdbSplitterDoubleClicked()
+{
+    if (!m_adbSplitter) {
+        return;
+    }
+    if (m_adbCollapsed) {
+        toggleAdbCollapsed();
+        return;
+    }
+    if (m_adbMaximized) {
+        toggleAdbMaximized();
+        return;
+    }
+
+    const QList<int> currentSizes = m_adbSplitter->sizes();
+    if (currentSizes.size() < 2) {
+        return;
+    }
+    const int total = currentSizes[0] + currentSizes[1];
+    const int minTop = m_startConfigTopScroll ? m_startConfigTopScroll->minimumHeight() : 100;
+    const int naturalTop = qMin(startConfigTopNaturalHeight(), qMax(minTop, total - 120));
+
+    if (currentSizes[0] > minTop + 24) {
+        m_adbSplitter->setSizes(QList<int>() << minTop << qMax(120, total - minTop));
+    } else {
+        m_adbSplitter->setSizes(QList<int>() << naturalTop << qMax(120, total - naturalTop));
+    }
+}
+
+void Dialog::toggleAdbCollapsed()
+{
+    if (!m_adbSplitter || !m_adbCard || !m_adbBodyWidget || !m_adbHeaderWidget) {
+        return;
+    }
+
+    if (m_adbMaximized && !m_adbCollapsed) {
+        toggleAdbMaximized();
+    }
+
+    m_adbCollapsed = !m_adbCollapsed;
+    if (m_adbCollapsed) {
+        m_savedSplitterSizes = m_adbSplitter->sizes();
+        m_adbBodyWidget->hide();
+        const int headerH = m_adbHeaderWidget->height() + 2;
+        m_adbCard->setMinimumHeight(headerH);
+        m_adbCard->setMaximumHeight(headerH);
+        if (QSplitterHandle *h = m_adbSplitter->handle(1)) {
+            h->setEnabled(false);
+        }
+    } else {
+        m_adbCard->setMinimumHeight(110);
+        m_adbCard->setMaximumHeight(QWIDGETSIZE_MAX);
+        m_adbBodyWidget->show();
+        if (QSplitterHandle *h = m_adbSplitter->handle(1)) {
+            h->setEnabled(true);
+        }
+        if (m_savedSplitterSizes.size() == 2 && m_savedSplitterSizes[1] >= 110) {
+            m_adbSplitter->setSizes(m_savedSplitterSizes);
+        } else {
+            applyInitialAdbSplitSizes();
+        }
+    }
+
+    if (m_adbCollapseBtn) {
+        const ThemeTokens &t = ThemeManager::instance().tokens();
+        m_adbCollapseBtn->setIcon(ThemeManager::instance().icon(
+            m_adbCollapsed ? QStringLiteral("chevron-right") : QStringLiteral("chevron-down"),
+            t.textSub, 14));
+    }
+}
+
+void Dialog::toggleAdbMaximized()
+{
+    if (!m_adbSplitter || !m_startConfigTopScroll) {
+        return;
+    }
+
+    if (m_adbCollapsed && !m_adbMaximized) {
+        toggleAdbCollapsed();
+    }
+
+    m_adbMaximized = !m_adbMaximized;
+    if (m_adbMaximized) {
+        m_savedSplitterSizes = m_adbSplitter->sizes();
+        m_startConfigTopScroll->hide();
+    } else {
+        m_startConfigTopScroll->show();
+        if (m_savedSplitterSizes.size() == 2 && m_savedSplitterSizes[0] >= 100) {
+            m_adbSplitter->setSizes(m_savedSplitterSizes);
+        } else {
+            applyInitialAdbSplitSizes();
+        }
+    }
+
+    if (m_adbMaximizeBtn) {
+        const ThemeTokens &t = ThemeManager::instance().tokens();
+        m_adbMaximizeBtn->setIcon(ThemeManager::instance().icon(
+            m_adbMaximized ? QStringLiteral("restore") : QStringLiteral("maximize"),
+            t.textSub, 14));
+        m_adbMaximizeBtn->setToolTip(m_adbMaximized
+            ? tr("Restore Split View")
+            : tr("Maximize ADB Panel"));
+    }
+}
+
+void Dialog::onDeviceFpsUpdated(const QString &serial, int fps)
+{
+    if (!m_mirroringSerials.contains(serial)) {
+        return;
+    }
+    m_mirroringFps.insert(serial, fps);
+    if (m_deviceListPanel) {
+        m_deviceListPanel->setDeviceMirrorState(serial, true, fps);
+    }
+}
+
+void Dialog::detachFpsObserver(const QString &serial)
+{
+    DeviceFpsObserver *observer = m_fpsObservers.take(serial);
+    if (!observer) {
+        return;
+    }
+    if (auto device = qsc::IDeviceManage::getInstance().getDevice(serial)) {
+        device->deRegisterDeviceObserver(observer);
+    }
+    delete observer;
+}
+
+void Dialog::detachAllFpsObservers()
+{
+    const QHash<QString, DeviceFpsObserver *> observers = m_fpsObservers;
+    m_fpsObservers.clear();
+    for (auto it = observers.cbegin(); it != observers.cend(); ++it) {
+        if (auto device = qsc::IDeviceManage::getInstance().getDevice(it.key())) {
+            device->deRegisterDeviceObserver(it.value());
+        }
+        delete it.value();
     }
 }
