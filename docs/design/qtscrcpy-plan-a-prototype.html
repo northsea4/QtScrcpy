@@ -1,0 +1,1997 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QtScrcpy · 方案 A 1:1 完整原型</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .qt-app {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 12px;
+      transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+    }
+
+    /* 方案 A：Pro Dark Studio（深空暗色） */
+    .skin-dark {
+      --q-bg: #131519;
+      --q-titlebar: #171a20;
+      --q-surface: #1b1f26;
+      --q-surface-2: #222730;
+      --q-surface-3: #29303b;
+      --q-input: #14171c;
+      --q-border: #2b313d;
+      --q-border-strong: #3a4252;
+      --q-text: #eef1f7;
+      --q-text-sub: #a6b0c3;
+      --q-text-dim: #6f7a8f;
+      --q-primary: #3b82f6;
+      --q-primary-hover: #2563eb;
+      --q-primary-soft: rgba(59, 130, 246, 0.16);
+      --q-primary-ring: rgba(59, 130, 246, 0.45);
+      --q-success: #22c55e;
+      --q-success-soft: rgba(34, 197, 94, 0.15);
+      --q-warning: #f59e0b;
+      --q-warning-soft: rgba(245, 158, 11, 0.14);
+      --q-danger: #ef4444;
+      --q-danger-soft: rgba(239, 68, 68, 0.14);
+      --q-shadow: 0 22px 54px rgba(0, 0, 0, 0.55);
+    }
+
+    /* 方案 A：Pro Light Studio（极光浅色） */
+    .skin-light {
+      --q-bg: #f1f4f8;
+      --q-titlebar: #e8ecf2;
+      --q-surface: #ffffff;
+      --q-surface-2: #f6f8fb;
+      --q-surface-3: #eaeff6;
+      --q-input: #ffffff;
+      --q-border: #dde3ec;
+      --q-border-strong: #c5cfde;
+      --q-text: #151b26;
+      --q-text-sub: #546075;
+      --q-text-dim: #8a95a8;
+      --q-primary: #2563eb;
+      --q-primary-hover: #1d4ed8;
+      --q-primary-soft: rgba(37, 99, 235, 0.11);
+      --q-primary-ring: rgba(37, 99, 235, 0.35);
+      --q-success: #16a34a;
+      --q-success-soft: rgba(22, 163, 74, 0.12);
+      --q-warning: #d97706;
+      --q-warning-soft: rgba(217, 119, 6, 0.12);
+      --q-danger: #dc2626;
+      --q-danger-soft: rgba(220, 38, 38, 0.11);
+      --q-shadow: 0 18px 42px rgba(15, 23, 42, 0.16);
+    }
+
+    /* 模拟 Qt QSS 基础控件 */
+    .q-field {
+      height: 28px;
+      background: var(--q-input);
+      border: 1px solid var(--q-border-strong);
+      color: var(--q-text);
+      border-radius: 6px;
+      padding: 0 8px;
+      font-size: 12px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .q-field:focus {
+      border-color: var(--q-primary);
+      box-shadow: 0 0 0 2px var(--q-primary-soft);
+    }
+    .q-field:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .q-btn {
+      height: 28px;
+      background: var(--q-surface-2);
+      border: 1px solid var(--q-border-strong);
+      color: var(--q-text);
+      border-radius: 6px;
+      padding: 0 10px;
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+    }
+    .q-btn:hover:not(:disabled) {
+      background: var(--q-surface-3);
+      border-color: var(--q-text-dim);
+    }
+    .q-btn:active:not(:disabled) {
+      transform: translateY(0.5px);
+    }
+    .q-btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+    .q-btn-primary {
+      background: var(--q-primary);
+      border-color: transparent;
+      color: #ffffff;
+    }
+    .q-btn-primary:hover:not(:disabled) {
+      background: var(--q-primary-hover);
+      border-color: transparent;
+    }
+    .q-btn-danger {
+      background: var(--q-danger-soft);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: var(--q-danger);
+    }
+    .q-btn-danger:hover:not(:disabled) {
+      background: var(--q-danger);
+      border-color: transparent;
+      color: #ffffff;
+    }
+    .q-btn-ghost {
+      background: transparent;
+      border-color: transparent;
+      color: var(--q-text-sub);
+    }
+    .q-btn-ghost:hover:not(:disabled) {
+      background: var(--q-surface-2);
+      border-color: transparent;
+      color: var(--q-text);
+    }
+
+    .q-card {
+      background: var(--q-surface);
+      border: 1px solid var(--q-border);
+      border-radius: 8px;
+    }
+
+    .q-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--q-border);
+      background: var(--q-surface-2);
+      color: var(--q-text);
+      font-size: 12px;
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.14s ease;
+    }
+    .q-check:hover:not(.disabled) {
+      border-color: var(--q-border-strong);
+      background: var(--q-surface-3);
+    }
+    .q-check.checked {
+      border-color: var(--q-primary);
+      background: var(--q-primary-soft);
+    }
+    .q-check.disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+    .q-check-box {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      border: 1.5px solid var(--q-border-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: all 0.14s ease;
+    }
+    .q-check.checked .q-check-box {
+      background: var(--q-primary);
+      border-color: var(--q-primary);
+      color: #ffffff;
+    }
+
+    .q-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .q-scroll::-webkit-scrollbar-thumb { background: var(--q-border-strong); border-radius: 999px; }
+    .q-scroll::-webkit-scrollbar-track { background: transparent; }
+
+    /* 手机投屏模拟屏幕渐变 */
+    .phone-wallpaper {
+      background:
+        radial-gradient(circle at 22% 22%, rgba(59, 130, 246, 0.55), transparent 52%),
+        radial-gradient(circle at 82% 72%, rgba(16, 185, 129, 0.45), transparent 52%),
+        linear-gradient(155deg, #0f172a 0%, #1e293b 52%, #0b1120 100%);
+    }
+    .camera-feed {
+      background:
+        radial-gradient(circle at 50% 45%, rgba(251, 191, 36, 0.28), transparent 48%),
+        linear-gradient(180deg, #171923 0%, #0d0f14 100%);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-4 md:p-5">
+  <div class="max-w-[1440px] mx-auto space-y-4">
+
+    <!-- 原型外层控制台（非软件本身，用于切换演示维度） -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 md:px-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="space-y-0.5 min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="text-sm font-semibold text-[var(--foreground)] m-0">方案 A · 现代深空工具台 — 1:1 完整高保真原型</h1>
+          <span class="text-xs px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)]">Qt Widgets + QSS 真实可落地</span>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)] m-0">
+          全量还原仓库 4 个界面（Dialog 主控 + VideoForm 投屏 + ToolForm 全部按钮 + PresetConfigDialog 弹窗）及所有真实控件联动。
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <!-- 模拟设备数量边界测试 (0 / 1 / 3 / 6 / 50) -->
+        <div class="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--background)] p-0.5 text-xs">
+          <span class="px-2 text-[var(--muted-foreground)] select-none">设备数</span>
+          <button id="cnt0Btn" onclick="setDeviceCount(0)" class="px-2 py-1 rounded-md font-mono font-medium cursor-pointer transition-colors">0</button>
+          <button id="cnt1Btn" onclick="setDeviceCount(1)" class="px-2 py-1 rounded-md font-mono font-medium cursor-pointer transition-colors">1</button>
+          <button id="cnt3Btn" onclick="setDeviceCount(3)" class="px-2 py-1 rounded-md font-mono font-medium cursor-pointer transition-colors">3</button>
+          <button id="cnt6Btn" onclick="setDeviceCount(6)" class="px-2 py-1 rounded-md font-mono font-medium cursor-pointer transition-colors">6</button>
+          <button id="cnt50Btn" onclick="setDeviceCount(50)" class="px-2 py-1 rounded-md font-mono font-medium cursor-pointer transition-colors">50</button>
+        </div>
+
+        <!-- 模拟拖拽窗口高度（验证列表随高度伸缩 & 溢出自动切筛选视图） -->
+        <label class="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs text-[var(--muted-foreground)] select-none">
+          <span>窗高</span>
+          <input id="winHeightRange" type="range" min="640" max="940" step="10" value="700"
+                 oninput="setWindowHeight(this.value)"
+                 class="w-20 accent-[var(--primary)] cursor-pointer" />
+          <span id="winHeightVal" class="font-mono text-[var(--foreground)] w-10 text-right">700px</span>
+        </label>
+
+        <!-- 平台顶栏对比 -->
+        <div class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--background)] p-0.5 text-xs">
+          <button id="platMacBtn" onclick="setPlatform('mac')" class="px-2.5 py-1 rounded-md font-medium cursor-pointer transition-colors">macOS 一体顶栏</button>
+          <button id="platWinBtn" onclick="setPlatform('win')" class="px-2.5 py-1 rounded-md font-medium cursor-pointer transition-colors">Win/Linux 标准栏</button>
+        </div>
+
+        <!-- 深浅皮肤切换 -->
+        <div class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--background)] p-0.5 text-xs">
+          <button id="skinDarkBtn" onclick="setSkin('dark')" class="px-2.5 py-1 rounded-md font-medium cursor-pointer transition-colors">深空暗色</button>
+          <button id="skinLightBtn" onclick="setSkin('light')" class="px-2.5 py-1 rounded-md font-medium cursor-pointer transition-colors">极光浅色</button>
+        </div>
+
+        <!-- 美化版 QMessageBox 预览 -->
+        <button onclick="openMsgBox('info')" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs font-medium text-[var(--foreground)] cursor-pointer hover:opacity-90">
+          提示框预览
+        </button>
+
+        <!-- 联动投屏预览开关 -->
+        <button id="toggleMirrorStageBtn" onclick="toggleMirrorStage()" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs font-medium text-[var(--foreground)] cursor-pointer hover:opacity-90">
+          投屏预览窗：<span id="mirrorStageLabel">显示</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主舞台：主窗口 Dialog + 联动投屏窗 VideoForm & 磁吸 ToolForm -->
+    <main id="workspaceGrid" class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_328px] gap-5 items-start">
+      <section id="dialogMount" class="min-w-0"></section>
+      <aside id="videoMount" class="min-w-0"></aside>
+    </main>
+
+    <!-- 底部 QSS 视觉规范速查（方便评审配色与落地范围） -->
+    <footer class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+      <div class="space-y-1">
+        <div class="font-semibold text-[var(--foreground)]">1. 三级表面层级</div>
+        <div class="text-[var(--muted-foreground)] leading-relaxed">底板 <code class="font-mono">#131519</code> → 分组卡片 <code class="font-mono">#1B1F26</code> → 控件/浮层 <code class="font-mono">#222730</code>，1px <code class="font-mono">#2B313D</code> 边界，无杂乱双层边框。</div>
+      </div>
+      <div class="space-y-1">
+        <div class="font-semibold text-[var(--foreground)]">2. 标题栏零踩坑策略</div>
+        <div class="text-[var(--muted-foreground)] leading-relaxed">macOS 用 <code class="font-mono">FullSizeContentView</code> 融合原生红绿灯；Win/Linux 保留深色原生标题栏 + 36px 窗内紧凑顶栏。</div>
+      </div>
+      <div class="space-y-1">
+        <div class="font-semibold text-[var(--foreground)]">3. 全量兼容原业务逻辑</div>
+        <div class="text-[var(--muted-foreground)] leading-relaxed">保留现有 <code class="font-mono">ui-&gt;xxx</code> 对象名、4 语言 <code class="font-mono">tr()</code> 与 `dialog.cpp` 全部信号槽，仅替换样式表、图标与设备列表 Delegate。</div>
+      </div>
+      <div class="space-y-1">
+        <div class="font-semibold text-[var(--foreground)]">4. 可点击验证的联动</div>
+        <div class="text-[var(--muted-foreground)] leading-relaxed">试试切换「摄像头」「MTK Encoder → 编码器设置」「录屏 → 后台录屏」「无边框 / FPS / 工具条」「极简模式」和「高级显示模式」。</div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- PresetConfigDialog（MTK 编码器设置模态弹窗） -->
+  <div id="presetModalBackdrop" class="fixed inset-0 z-50 hidden items-center justify-center p-4" style="background: rgba(0, 0, 0, 0.56); backdrop-filter: blur(2px);">
+    <div id="presetModalMount" class="w-full max-w-md"></div>
+  </div>
+
+  <!-- 美化版 QMessageBox 提示框预览 -->
+  <div id="msgBoxBackdrop" class="fixed inset-0 z-50 hidden items-center justify-center p-4" style="background: rgba(0, 0, 0, 0.52); backdrop-filter: blur(2px);">
+    <div id="msgBoxMount" class="w-full max-w-[408px]"></div>
+  </div>
+
+  <!-- 轻提示 Toast -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 px-3.5 py-2 rounded-lg text-xs font-medium shadow-xl opacity-0 pointer-events-none transition-opacity duration-200 bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)]"></div>
+
+  <script>
+    // ==================== 完整仿真状态（严格对应 QtScrcpy 代码） ====================
+    const mtkLevels = [
+      {
+        label: 'Game Mode (20Mbps, QP≤28)',
+        bitRate: '20',
+        unit: 'Mbps',
+        desc: 'VBR + QP 上限 28 + 短 GOP (5 帧)。硬性锁定画质上限，彻底避免联发科 Sticky QP 导致的实时游戏画面发糊。'
+      },
+      {
+        label: 'Balanced (8Mbps, QP≤35)',
+        bitRate: '8',
+        unit: 'Mbps',
+        desc: 'VBR + QP 上限 35 + 标准 GOP。保持均衡清晰度同时防止码率失控，推荐日常投屏使用。'
+      },
+      {
+        label: 'Power Saver (4Mbps, QP≤35)',
+        bitRate: '4',
+        unit: 'Mbps',
+        desc: 'VBR + QP 上限 35 + 关闭视觉增强 + 低功耗 ME + 单参考帧。适合非游戏场景，最大化降低手机编码器功耗。'
+      }
+    ];
+
+    const state = {
+      platform: 'mac',       // 'mac' | 'win'
+      skin: 'dark',          // 'dark' | 'light'
+      showMirrorStage: true,
+      simpleMode: false,
+      activeTab: 'start',    // 'start' | 'display' | 'app'
+      adbOpen: true,
+      adbMaximized: false,
+      configMaxHeight: null, // null = 自动贴合上方两张卡片完整高度；拖拽/双击上拉时限制上半区高度
+      presetModalOpen: false,
+      msgBox: { open: false, type: 'info' }, // 'info' | 'warning' | 'error'
+
+      deviceCountMode: 3,    // 0 | 1 | 3 | 6 | 50
+      windowHeight: 700,     // 640 ~ 940px，默认 700px 完整露出双卡片 + 日志
+      deviceSearch: '',
+      deviceFilter: 'all',   // 'all' | 'live' | 'usb' | 'wifi'
+      selectedId: 'dev1',
+      devices: [
+        {
+          id: 'dev1',
+          name: 'Galaxy S24 Ultra',
+          serial: 'R5CX308K9N',
+          transport: 'USB',
+          ip: '192.168.1.28',
+          port: '5555',
+          mirroring: true,
+          audio: false,
+          fps: 60,
+          isHost: true
+        },
+        {
+          id: 'dev2',
+          name: 'Pixel 8 Pro',
+          serial: '192.168.1.42:37891',
+          transport: 'mDNS',
+          ip: '192.168.1.42',
+          port: '37891',
+          mirroring: false,
+          audio: false,
+          fps: 0,
+          isHost: false
+        },
+        {
+          id: 'dev3',
+          name: 'Redmi K70 (MTK)',
+          serial: '192.168.1.66:5555',
+          transport: 'Wi-Fi',
+          ip: '192.168.1.66',
+          port: '5555',
+          mirroring: false,
+          audio: false,
+          fps: 0,
+          isHost: false
+        }
+      ],
+
+      // 左栏输入态
+      nickInput: 'Galaxy S24 Ultra',
+      wirelessIp: '192.168.1.42',
+      wirelessPort: '37891',
+      ipHistory: ['192.168.1.42', '192.168.31.249', '192.168.1.28', '192.168.1.66'],
+      portHistory: ['37891', '5555', '35489', '40333'],
+      openDropdown: null, // 'ip' | 'port' | 'clearMenu' | null
+      autoUpdate: true,
+
+      // Start Config（1:1 对照 dialog.ui）
+      videoSource: 'display',    // 'display' | 'camera'
+      cameraFacing: '0 (back)',
+      bitRate: '8',
+      bitRateUnit: 'Mbps',
+      maxSize: '1920',
+      decodeMode: 'vt',          // 'ffmpeg' | 'vt'
+      codecMode: 'mtk',          // 'default' | 'mtk'
+      mtkLevel: 1,
+      recordFormat: 'mp4',
+      lockOrientation: 'no lock',
+      recordPath: '~/Movies/QtScrcpy',
+      gameScript: 'gameforpeace.json',
+      checks: {
+        recordScreen: false,
+        notDisplay: false,
+        useReverse: true,
+        showFps: true,
+        alwaysTop: false,
+        closeScreen: false,
+        frameless: false,
+        stayAwake: true,
+        showToolbar: true,
+        quitOnClose: false
+      },
+
+      // Advanced Display（1:1 对照 initAdvancedDisplayUi）
+      advDisplay: {
+        enabled: true,
+        mode: 'virtual', // 'primary' | 'existing' | 'virtual'
+        displayId: '1',
+        virtualSize: '1920x1080/240',
+        crop: '',
+        flexDisplay: false,
+        imePolicy: 'local',
+        sysDecor: true,
+        destroyOnClose: true,
+        keepActive: false,
+        startApp: 'com.android.settings'
+      },
+
+      // Advanced Config（1:1 对照 initAdvancedConfigUi）
+      appConfig: {
+        language: 'zh_CN',
+        windowTitle: 'QtScrcpy',
+        pushPath: '/sdcard/',
+        maxFps: 0,
+        renderExpired: false,
+        mdnsDiscover: true,
+        openGl: '-1',
+        serverPath: '/data/local/tmp/scrcpy-server.jar',
+        adbPath: '',
+        codecOptions: '',
+        codecName: '',
+        logLevel: 'info'
+      },
+
+      // 投屏预览窗 VideoForm & ToolForm 状态
+      video: {
+        landscape: false,
+        screenOff: false,
+        showTouch: false,
+        torch: false,
+        zoom: 1.0,
+        volume: 65,
+        lastAction: 'VideoToolbox 硬件解码运行中'
+      },
+
+      // ADB 命令与日志
+      adbCmd: 'devices',
+      adbLogs: [
+        '[12:38:10] [INFO] QtScrcpy v3.1.2 started (Theme: Pro Dark Studio)',
+        '[12:38:10] [INFO] Loading config.ini · OpenGL backend: Automatic',
+        '[12:38:11] [INFO] mDNS auto-discovery enabled: scanning _adb-tls-connect._tcp',
+        '[12:38:11] [INFO] mDNS discovered wireless device: Pixel 8 Pro (192.168.1.42:37891)',
+        '[12:38:12] [ADB]  $ adb devices',
+        '[12:38:12] [OUT]  R5CX308K9N  device  |  192.168.1.42:37891  device  |  192.168.1.66:5555  device',
+        '[12:38:13] [INFO] [R5CX308K9N] Pushing scrcpy-server.jar -> /data/local/tmp/scrcpy-server.jar',
+        '[12:38:14] [INFO] [R5CX308K9N] Reverse tunnel established (localabstract:scrcpy -> tcp:27183)',
+        '[12:38:14] [INFO] [R5CX308K9N] VideoToolbox + Metal HW decoder active · 1920x884 @ 60fps · 8 Mbps'
+      ]
+    };
+
+    // ==================== 精致内联 SVG 图标集（14-16px 统一 1.8px 描边） ====================
+    const ic = {
+      usb: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M10 7V4m4 3V4M7 7h10v6a5 5 0 0 1-10 0V7Zm5 11v3"/></svg>`,
+      wifi: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></svg>`,
+      play: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>`,
+      stop: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>`,
+      refresh: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8M21 3v5h-5"/></svg>`,
+      audio: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+      sliders: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>`,
+      monitor: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>`,
+      cog: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+      terminal: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
+      sidebar: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>`,
+      chevron: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>`,
+      folder: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`,
+      trash: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/></svg>`,
+      search: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
+      phoneOff: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="12" y1="18" x2="12.01" y2="18"/><line x1="2" y1="2" x2="22" y2="22"/></svg>`,
+      maximize: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>`,
+      minimize: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>`,
+      check: `<svg class="w-2.5 h-2.5" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="2 6 5 9 10 3"/></svg>`,
+      // ToolForm 全套 17 + 3 图标
+      group: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+      fullscreen: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>`,
+      notify: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="7 13 12 18 17 13"/><polyline points="7 6 12 11 17 6"/></svg>`,
+      quickSet: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M4.93 4.93l2.12 2.12m9.9 9.9 2.12 2.12M2 12h3m14 0h3M4.93 19.07l2.12-2.12m9.9-9.9 2.12-2.12"/></svg>`,
+      rotate: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/></svg>`,
+      touch: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8" stroke-dasharray="3 3"/></svg>`,
+      eye: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`,
+      eyeOff: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`,
+      power: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>`,
+      volUp: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="19" y1="9" x2="19" y2="15"/><line x1="16" y1="12" x2="22" y2="12"/></svg>`,
+      volDown: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="16" y1="12" x2="22" y2="12"/></svg>`,
+      appSwitch: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="4" width="12" height="12" rx="2"/><path d="M16 16v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2"/></svg>`,
+      menu: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="2"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="15" x2="16" y2="15"/></svg>`,
+      home: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="7"/></svg>`,
+      back: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="15 18 9 12 15 6"/></svg>`,
+      shot: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>`,
+      clip: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+      torch: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>`,
+      zoomIn: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>`,
+      zoomOut: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>`
+    };
+
+    // ==================== 交互与业务仿真方法 ====================
+    let toastTimer = null;
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.opacity = '1';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { t.style.opacity = '0'; }, 2200);
+    }
+
+    function pushLog(msg, level = 'INFO') {
+      const now = new Date().toTimeString().slice(0, 8);
+      state.adbLogs.push(`[${now}] [${level}] ${msg}`);
+      if (state.adbLogs.length > 40) state.adbLogs.shift();
+    }
+
+    function curDev() {
+      if (!state.devices.length) return null;
+      return state.devices.find(d => d.id === state.selectedId) || state.devices[0];
+    }
+
+    function makePresetDevices(count) {
+      const base3 = [
+        { id: 'dev1', name: 'Galaxy S24 Ultra', serial: 'R5CX308K9N', transport: 'USB', ip: '192.168.1.28', port: '5555', mirroring: true, audio: false, fps: 60, isHost: true },
+        { id: 'dev2', name: 'Pixel 8 Pro', serial: '192.168.1.42:37891', transport: 'mDNS', ip: '192.168.1.42', port: '37891', mirroring: false, audio: false, fps: 0, isHost: false },
+        { id: 'dev3', name: 'Redmi K70 (MTK)', serial: '192.168.1.66:5555', transport: 'Wi-Fi', ip: '192.168.1.66', port: '5555', mirroring: false, audio: false, fps: 0, isHost: false }
+      ];
+      if (count === 0) return [];
+      if (count === 1) return [base3[0]];
+      if (count === 3) return base3;
+      const models = ['Pixel 8', 'Galaxy S24', 'Redmi K70', 'OnePlus 12', 'Xiaomi 14', 'Vivo X100', 'OPPO Find X7', 'ROG Phone 8'];
+      const list = [...base3];
+      for (let i = 4; i <= count; i++) {
+        const isUsb = i % 3 === 1;
+        const isMdns = i % 3 === 2;
+        const ip = `192.168.1.${20 + i}`;
+        const port = isMdns ? String(35000 + i * 73) : '5555';
+        const live = i <= 12;
+        list.push({
+          id: `dev${i}`,
+          name: `${models[i % models.length]} #${String(i).padStart(2, '0')}`,
+          serial: isUsb ? `295A0${String(100 + i)}` : `${ip}:${port}`,
+          transport: isUsb ? 'USB' : (isMdns ? 'mDNS' : 'Wi-Fi'),
+          ip,
+          port,
+          mirroring: live,
+          audio: false,
+          fps: live ? 60 : 0,
+          isHost: false
+        });
+      }
+      return list;
+    }
+
+    function setDeviceCount(count) {
+      state.deviceCountMode = count;
+      state.devices = makePresetDevices(count);
+      state.deviceSearch = '';
+      state.deviceFilter = 'all';
+      if (state.devices.length) {
+        state.selectedId = state.devices[0].id;
+        state.nickInput = state.devices[0].name;
+      } else {
+        state.selectedId = '';
+        state.nickInput = '';
+      }
+      pushLog(`Simulated device list changed -> ${count} device(s)`);
+      render();
+    }
+
+    function setPlatform(p) { state.platform = p; render(); }
+    function setSkin(s) { state.skin = s; render(); }
+    function toggleMirrorStage() { state.showMirrorStage = !state.showMirrorStage; render(); }
+    function setWindowHeight(h) {
+      state.windowHeight = Math.max(640, Math.min(940, Number(h)));
+      render();
+    }
+
+    function toggleSimpleMode() {
+      state.simpleMode = !state.simpleMode;
+      pushLog(state.simpleMode ? 'Switched to Simple Mode (rightWidget hidden, adjustSize())' : 'Restored Full Mode');
+      showToast(state.simpleMode ? '已切至极简模式（隐藏右侧配置并收窄窗口）' : '已展开完整模式');
+      render();
+    }
+
+    function selectDevice(id) {
+      state.selectedId = id;
+      const d = curDev();
+      state.nickInput = d.name;
+      state.wirelessIp = d.ip;
+      state.wirelessPort = d.port;
+      render();
+    }
+
+    function updateNickName() {
+      const d = curDev();
+      if (!d) { showToast('当前没有可改名的设备'); return; }
+      const el = document.getElementById('nickInputEl');
+      const val = (el ? el.value : state.nickInput).trim();
+      if (!val) return;
+      d.name = val;
+      state.nickInput = val;
+      pushLog(`Updated nickname for ${d.serial} -> "${val}"`);
+      showToast(`已将设备备注名更新为：${val}`);
+      render();
+    }
+
+    function startServer(id) {
+      const d = id ? state.devices.find(x => x.id === id) : curDev();
+      if (!d) { showToast('未检测到在线设备，请先连接手机'); return; }
+      d.mirroring = true;
+      d.fps = 60;
+      state.selectedId = d.id;
+      state.video.screenOff = state.checks.closeScreen;
+      const dec = state.decodeMode === 'vt' ? 'VideoToolbox + Metal' : 'FFmpeg + OpenGL';
+      const src = state.videoSource === 'camera' ? `camera (${state.cameraFacing})` : 'display';
+      pushLog(`[${d.serial}] Start server · ${src} · ${state.bitRate}${state.bitRateUnit} · ${state.maxSize} · ${dec}`);
+      state.video.lastAction = `${d.name} 已连接 (${dec})`;
+      showToast(`已启动 ${d.name} 投屏服务`);
+      render();
+    }
+
+    function stopServer(id) {
+      const d = id ? state.devices.find(x => x.id === id) : curDev();
+      if (!d) { showToast('当前没有选中设备'); return; }
+      d.mirroring = false;
+      d.fps = 0;
+      pushLog(`[${d.serial}] Server stopped.`);
+      state.video.lastAction = `${d.name} 投屏已停止`;
+      showToast(`已停止 ${d.name} 服务`);
+      render();
+    }
+
+    function toggleMirrorDbl(id) {
+      const d = state.devices.find(x => x.id === id);
+      if (!d) return;
+      d.mirroring ? stopServer(id) : startServer(id);
+    }
+
+    function stopAllServers() {
+      state.devices.forEach(d => { d.mirroring = false; d.fps = 0; });
+      pushLog('Stopped all active scrcpy servers.');
+      showToast('已停止全部设备的投屏服务');
+      render();
+    }
+
+    function startAudio() {
+      const d = curDev();
+      if (!d) { showToast('未检测到在线设备'); return; }
+      d.audio = true;
+      pushLog(`[${d.serial}] sndcpy audio forwarding started.`);
+      showToast(`${d.name} 音频转发已开启`);
+      render();
+    }
+
+    function stopAudio() {
+      const d = curDev();
+      if (!d) { showToast('未检测到在线设备'); return; }
+      d.audio = false;
+      pushLog(`[${d.serial}] sndcpy audio forwarding stopped.`);
+      showToast(`${d.name} 音频转发已停止`);
+      render();
+    }
+
+    function toggleCheck(key) {
+      if (key === 'notDisplay' && !state.checks.recordScreen) return;
+      state.checks[key] = !state.checks[key];
+      if (key === 'recordScreen' && !state.checks.recordScreen) {
+        state.checks.notDisplay = false;
+      }
+      if (key === 'closeScreen') {
+        state.video.screenOff = state.checks.closeScreen;
+      }
+      render();
+    }
+
+    function setCodecMode(val) {
+      state.codecMode = val;
+      if (val === 'mtk') {
+        const lv = mtkLevels[state.mtkLevel];
+        state.bitRate = lv.bitRate;
+        state.bitRateUnit = lv.unit;
+        pushLog(`Codec Mode -> MTK Encoder (${lv.label}), bit rate synced to ${lv.bitRate}${lv.unit}`);
+        showToast('已选择 MTK Encoder，点击「编码器设置...」可调整优化等级');
+      } else {
+        pushLog('Codec Mode -> Default (Auto)');
+      }
+      render();
+    }
+
+    function openPresetModal() {
+      if (state.codecMode !== 'mtk') return;
+      state.presetModalOpen = true;
+      render();
+    }
+
+    function closePresetModal() {
+      state.presetModalOpen = false;
+      render();
+    }
+
+    function openMsgBox(type = 'info') {
+      state.msgBox = { open: true, type };
+      render();
+    }
+
+    function closeMsgBox() {
+      state.msgBox.open = false;
+      render();
+    }
+
+    function setMtkLevel(idx) {
+      state.mtkLevel = Number(idx);
+      const lv = mtkLevels[state.mtkLevel];
+      state.bitRate = lv.bitRate;
+      state.bitRateUnit = lv.unit;
+      pushLog(`MTK Encoder preset -> ${lv.label}`);
+      render();
+    }
+
+    function runAdb() {
+      const el = document.getElementById('adbInputEl');
+      const cmd = (el ? el.value : state.adbCmd).trim() || 'devices';
+      state.adbCmd = cmd;
+      pushLog(`$ adb ${cmd}`, 'ADB');
+      if (cmd === 'devices') {
+        pushLog(state.devices.map(d => `${d.serial}\tdevice`).join('  |  '), 'OUT');
+      } else {
+        pushLog('Command finished with exit code 0', 'OUT');
+      }
+      state.adbOpen = true;
+      render();
+    }
+
+    function clearAdb() {
+      state.adbLogs = [];
+      render();
+    }
+
+    function toggleAdbMaximize() {
+      if (!state.adbOpen) state.adbOpen = true;
+      state.adbMaximized = !state.adbMaximized;
+      render();
+    }
+
+    function toggleAdbOpen() {
+      state.adbOpen = !state.adbOpen;
+      if (!state.adbOpen) state.adbMaximized = false;
+      render();
+    }
+
+    const CONFIG_MIN_H = 110;
+
+    // 双击小横条：未压缩到最上 -> 一键压缩上方到最小高度（日志最大）；已在最高位 -> 还原上方完整显示
+    function toggleAdbSplitterSnap() {
+      if (state.adbMaximized) {
+        state.adbMaximized = false;
+        state.configMaxHeight = null;
+      } else if (state.configMaxHeight === null || state.configMaxHeight > CONFIG_MIN_H + 8) {
+        state.configMaxHeight = CONFIG_MIN_H;
+      } else {
+        state.configMaxHeight = null;
+      }
+      render();
+    }
+
+    // 模拟 Qt QSplitter(Qt::Vertical) 上下拖拽分隔条（调整上方配置区高度，下方日志区 flex-1 自动跟随）
+    function startAdbResize(e) {
+      if (e.detail >= 2) return;
+      e.preventDefault();
+      const cfgPane = document.getElementById('startConfigPane');
+      if (!cfgPane) return;
+      const startY = e.clientY;
+      const startCfgH = cfgPane.getBoundingClientRect().height;
+      const naturalH = cfgPane.scrollHeight;
+      let moved = false;
+      document.body.style.cursor = 'row-resize';
+      document.body.style.userSelect = 'none';
+
+      const onMove = (ev) => {
+        const delta = ev.clientY - startY; // 向上拖(delta<0) -> 上方变矮、日志变高
+        if (!moved && Math.abs(delta) < 3) return;
+        moved = true;
+        const nextCfgH = Math.max(CONFIG_MIN_H, Math.min(naturalH, startCfgH + delta));
+        state.configMaxHeight = nextCfgH >= naturalH - 6 ? null : nextCfgH;
+        cfgPane.style.maxHeight = state.configMaxHeight === null ? '' : (state.configMaxHeight + 'px');
+        cfgPane.style.height = state.configMaxHeight === null ? '' : (state.configMaxHeight + 'px');
+      };
+      const onUp = () => {
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        if (moved) render();
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    }
+
+    function toggleHistoryMenu(which, e) {
+      if (e) e.stopPropagation();
+      state.openDropdown = state.openDropdown === which ? null : which;
+      render();
+    }
+
+    function pickHistory(which, val) {
+      if (which === 'ip') state.wirelessIp = val;
+      else state.wirelessPort = val;
+      state.openDropdown = null;
+      render();
+    }
+
+    function clearHistory(which, e) {
+      if (e) e.stopPropagation();
+      if (which === 'ip') {
+        state.ipHistory = [];
+        pushLog('Cleared wireless IP history');
+        showToast('已清空 IP 历史记录');
+      } else if (which === 'port') {
+        state.portHistory = [];
+        pushLog('Cleared wireless port history');
+        showToast('已清空端口历史记录');
+      } else {
+        state.ipHistory = [];
+        state.portHistory = [];
+        pushLog('Cleared all wireless IP & port history');
+        showToast('已清空全部无线历史记录');
+      }
+      state.openDropdown = null;
+      render();
+    }
+
+    function wirelessConnect() {
+      const ip = state.wirelessIp.trim();
+      const port = state.wirelessPort.trim() || '5555';
+      if (!ip) { showToast('请输入设备 IP 地址'); return; }
+      state.ipHistory = [ip, ...state.ipHistory.filter(x => x !== ip)].slice(0, 8);
+      state.portHistory = [port, ...state.portHistory.filter(x => x !== port)].slice(0, 8);
+      state.openDropdown = null;
+      pushLog(`adb connect ${ip}:${port} (saved to history)`);
+      showToast(`已连接 ${ip}:${port}（已记入历史）`);
+      render();
+    }
+
+    function toolAction(label, mutator) {
+      if (mutator) mutator();
+      state.video.lastAction = label;
+      pushLog(`[ToolForm] ${label}`);
+      showToast(label);
+      render();
+    }
+
+    // ==================== 子组件渲染 ====================
+    function renderCheck(key, label, disabled = false) {
+      const checked = !!state.checks[key];
+      return `
+        <div onclick="${disabled ? '' : `toggleCheck('${key}')`}" class="q-check ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}">
+          <span class="q-check-box">${checked ? ic.check : ''}</span>
+          <span class="truncate">${label}</span>
+        </div>
+      `;
+    }
+
+    function renderAdvCheck(key, label, disabled = false) {
+      const checked = !!state.advDisplay[key];
+      return `
+        <div onclick="${disabled ? '' : `state.advDisplay.${key}=!state.advDisplay.${key};render()`}" class="q-check ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}">
+          <span class="q-check-box">${checked ? ic.check : ''}</span>
+          <span class="truncate">${label}</span>
+        </div>
+      `;
+    }
+
+    function renderAppCheck(key, label, tip = '') {
+      const checked = !!state.appConfig[key];
+      return `
+        <div title="${tip}" onclick="state.appConfig.${key}=!state.appConfig.${key};render()" class="q-check ${checked ? 'checked' : ''}">
+          <span class="q-check-box">${checked ? ic.check : ''}</span>
+          <span class="truncate">${label}</span>
+        </div>
+      `;
+    }
+
+    // 渲染顶栏（macOS 原生一体化 vs Win/Linux 标准标题栏 + 窗内顶栏）
+    function renderWindowChrome() {
+      const activeCnt = state.devices.filter(d => d.mirroring).length;
+      const simpleBtn = `
+        <button onclick="toggleSimpleMode()" class="q-btn" style="${state.simpleMode ? 'border-color: var(--q-primary); color: var(--q-primary); background: var(--q-primary-soft);' : ''}">
+          ${ic.sidebar}
+          <span>${state.simpleMode ? '展开完整模式' : '极简模式'}</span>
+        </button>
+      `;
+
+      if (state.platform === 'mac') {
+        // macOS FullSizeContentView：原生红绿灯与窗内操作按钮融为一体（38px 高度）
+        return `
+          <div class="h-[38px] px-3 flex items-center justify-between border-b select-none"
+               style="background: var(--q-titlebar); border-color: var(--q-border);">
+            <div class="flex items-center gap-3 min-w-0">
+              <!-- macOS 原生红绿灯区域（实际落地时由系统绘制，Qt 左留 68px padding） -->
+              <div class="flex items-center gap-[7px] shrink-0" title="macOS 原生窗口按钮（NSWindowStyleMaskFullSizeContentView）">
+                <span class="w-3 h-3 rounded-full inline-block" style="background: #ff5f57; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.2);"></span>
+                <span class="w-3 h-3 rounded-full inline-block" style="background: #febc2e; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.2);"></span>
+                <span class="w-3 h-3 rounded-full inline-block" style="background: #28c840; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.2);"></span>
+              </div>
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-xs font-semibold tracking-tight truncate" style="color: var(--q-text);">QtScrcpy</span>
+                ${!state.simpleMode ? `<span class="text-xs px-1.5 py-0.5 rounded font-mono shrink-0" style="background: var(--q-surface-2); color: var(--q-text-sub);">v3.1</span>` : ''}
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              ${!state.simpleMode ? `
+                <span class="hidden sm:inline-flex items-center gap-1.5 text-xs px-2 py-0.5 rounded-full"
+                      style="background: ${activeCnt ? 'var(--q-success-soft)' : 'var(--q-surface-2)'}; color: ${activeCnt ? 'var(--q-success)' : 'var(--q-text-sub)'};">
+                  <span class="w-1.5 h-1.5 rounded-full" style="background: currentColor;"></span>
+                  ${activeCnt ? `${activeCnt} 台投屏中` : `${state.devices.length} 台待机`}
+                </span>
+              ` : ''}
+              ${simpleBtn}
+            </div>
+          </div>
+        `;
+      }
+
+      // Win/Linux：标准系统深色/浅色标题栏 + 紧贴其下的 36px 窗内紧凑顶栏
+      return `
+        <div>
+          <div class="h-[30px] px-3 flex items-center justify-between border-b select-none"
+               style="background: var(--q-titlebar); border-color: var(--q-border);">
+            <div class="flex items-center gap-2">
+              <span class="w-3.5 h-3.5 rounded flex items-center justify-center text-[10px] font-bold" style="background: var(--q-primary); color: #fff;">Q</span>
+              <span class="text-xs font-medium" style="color: var(--q-text);">QtScrcpy</span>
+            </div>
+            <div class="flex items-center gap-3 text-xs" style="color: var(--q-text-sub);" title="系统原生标题栏按钮（DWMWA_USE_IMMERSIVE_DARK_MODE）">
+              <span class="px-1">─</span>
+              <span class="px-1">□</span>
+              <span class="px-1">✕</span>
+            </div>
+          </div>
+          <div class="h-[38px] px-3 flex items-center justify-between border-b select-none"
+               style="background: var(--q-surface); border-color: var(--q-border);">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="inline-flex items-center gap-1.5 text-xs px-2 py-0.5 rounded-full"
+                    style="background: ${activeCnt ? 'var(--q-success-soft)' : 'var(--q-surface-2)'}; color: ${activeCnt ? 'var(--q-success)' : 'var(--q-text-sub)'};">
+                <span class="w-1.5 h-1.5 rounded-full" style="background: currentColor;"></span>
+                ${activeCnt ? `${activeCnt} 台投屏中` : `${state.devices.length} 台设备在线`}
+              </span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">${simpleBtn}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ==================== 渲染主窗口 Dialog ====================
+    function renderDialog() {
+      const d = curDev();
+      const skinCls = state.skin === 'dark' ? 'skin-dark' : 'skin-light';
+      const isCam = state.videoSource === 'camera';
+
+      // Tab 1: 启动配置（上半区紧贴两张卡片自然高度，下半区 ADB 日志区 flex-1 自动吃满剩余高度）
+      const isLogAtMax = state.configMaxHeight !== null && state.configMaxHeight <= CONFIG_MIN_H + 8;
+      const cfgPaneStyle = state.configMaxHeight !== null
+        ? `height: ${state.configMaxHeight}px; max-height: ${state.configMaxHeight}px;`
+        : '';
+      const tabStart = `
+        <div class="flex-1 min-h-0 flex flex-col">
+          ${!state.adbMaximized ? `
+            <!-- 上半区：紧贴两张卡片自然高度（无多余黑缝）；仅被压缩或窗矮时滚动 -->
+            <div id="startConfigPane"
+                 class="${state.adbOpen ? 'flex-initial min-h-[110px]' : 'flex-1 min-h-0'} overflow-y-auto q-scroll space-y-2.5 pr-0.5"
+                 style="${state.adbOpen ? cfgPaneStyle : ''}">
+              <!-- 卡片 1：视频源 & 画质 & 编解码 -->
+              <div class="q-card p-3 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold" style="color: var(--q-text);">画面与编解码配置</span>
+              <span class="text-xs font-mono" style="color: var(--q-text-dim);">${state.decodeMode === 'vt' ? 'Apple Silicon 硬件解码' : 'FFmpeg 通用解码'}</span>
+            </div>
+
+            <!-- 行 1：视频源 + 摄像头（动态显隐） -->
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+              <div class="sm:col-span-5 flex items-center gap-2">
+                <label class="text-xs shrink-0 w-14" style="color: var(--q-text-sub);">视频源</label>
+                <select onchange="state.videoSource=this.value;pushLog('Video source -> '+this.value);render()" class="q-field flex-1 min-w-0">
+                  <option value="display" ${!isCam ? 'selected' : ''}>屏幕 (display)</option>
+                  <option value="camera" ${isCam ? 'selected' : ''}>摄像头 (camera)</option>
+                </select>
+              </div>
+              <div class="sm:col-span-7 flex items-center gap-1.5 ${isCam ? '' : 'opacity-45 pointer-events-none'}">
+                <label class="text-xs shrink-0" style="color: var(--q-text-sub);">摄像头</label>
+                <select onchange="state.cameraFacing=this.value;render()" class="q-field flex-1 min-w-0" ${isCam ? '' : 'disabled'}>
+                  <option ${state.cameraFacing==='0 (back)'?'selected':''}>0 (back)</option>
+                  <option ${state.cameraFacing==='1 (front)'?'selected':''}>1 (front)</option>
+                  <option ${state.cameraFacing==='back'?'selected':''}>back</option>
+                  <option ${state.cameraFacing==='front'?'selected':''}>front</option>
+                </select>
+                <button onclick="pushLog('Refreshed camera list on '+curDev().serial);showToast('已刷新设备摄像头列表')" class="q-btn shrink-0" ${isCam ? '' : 'disabled'}>${ic.refresh}<span>刷新</span></button>
+              </div>
+            </div>
+
+            <!-- 行 2：比特率 + 最大尺寸 + 锁定方向 -->
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+              <div class="sm:col-span-5 flex items-center gap-2">
+                <label class="text-xs shrink-0 w-14" style="color: var(--q-text-sub);">比特率</label>
+                <input type="text" value="${state.bitRate}" onchange="state.bitRate=this.value" class="q-field w-16 font-mono text-right" />
+                <select onchange="state.bitRateUnit=this.value;render()" class="q-field w-[72px] shrink-0">
+                  <option ${state.bitRateUnit==='Mbps'?'selected':''}>Mbps</option>
+                  <option ${state.bitRateUnit==='Kbps'?'selected':''}>Kbps</option>
+                </select>
+              </div>
+              <div class="sm:col-span-3 flex items-center gap-1.5">
+                <label class="text-xs shrink-0" style="color: var(--q-text-sub);">最大尺寸</label>
+                <select onchange="state.maxSize=this.value;render()" class="q-field flex-1 min-w-0 font-mono">
+                  ${['640','720','1080','1280','1920','original'].map(v => `<option value="${v}" ${state.maxSize===v?'selected':''}>${v==='original'?'原始':v}</option>`).join('')}
+                </select>
+              </div>
+              <div class="sm:col-span-4 flex items-center gap-1.5">
+                <label class="text-xs shrink-0" style="color: var(--q-text-sub);">锁定方向</label>
+                <select onchange="state.lockOrientation=this.value;render()" class="q-field flex-1 min-w-0">
+                  ${[['no lock','不锁定'],['0','0°'],['90','90°'],['180','180°'],['270','270°']].map(([v,l]) => `<option value="${v}" ${state.lockOrientation===v?'selected':''}>${l}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+
+            <!-- 行 3：解码模式 -->
+            <div class="flex items-center gap-2">
+              <label class="text-xs shrink-0 w-14" style="color: var(--q-text-sub);">解码模式</label>
+              <select onchange="state.decodeMode=this.value;pushLog('Decode mode -> '+this.options[this.selectedIndex].text);render()" class="q-field flex-1 min-w-0">
+                <option value="ffmpeg" ${state.decodeMode==='ffmpeg'?'selected':''}>FFmpeg + OpenGL (Universal Default)</option>
+                <option value="vt" ${state.decodeMode==='vt'?'selected':''}>VideoToolbox + Metal (Apple Silicon Only)</option>
+              </select>
+            </div>
+
+            <!-- 行 4：编码模式 + 编码器设置弹窗按钮 -->
+            <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+              <label class="text-xs shrink-0 w-14" style="color: var(--q-text-sub);">编码模式</label>
+              <select onchange="setCodecMode(this.value)" class="q-field flex-1 min-w-[140px]">
+                <option value="default" ${state.codecMode==='default'?'selected':''}>Default (Auto)</option>
+                <option value="mtk" ${state.codecMode==='mtk'?'selected':''}>MTK Encoder (${mtkLevels[state.mtkLevel].label.split(' ')[0]})</option>
+              </select>
+              <button onclick="openPresetModal()" class="q-btn shrink-0 ${state.codecMode==='mtk' ? 'q-btn-primary' : ''}" ${state.codecMode==='mtk' ? '' : 'disabled'}>
+                ${ic.cog}<span>编码器设置...</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 卡片 2：录屏路径与游戏键鼠映射 -->
+          <div class="q-card p-3 space-y-2.5">
+            <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+              <label class="text-xs shrink-0 w-14" style="color: var(--q-text-sub);">录屏保存</label>
+              <select onchange="state.recordFormat=this.value" class="q-field w-[68px] shrink-0 font-mono">
+                <option ${state.recordFormat==='mp4'?'selected':''}>mp4</option>
+                <option ${state.recordFormat==='mkv'?'selected':''}>mkv</option>
+              </select>
+              <input value="${state.recordPath}" readonly class="q-field flex-1 min-w-[120px] font-mono" style="color: var(--q-text-sub);" />
+              <button onclick="showToast('已打开目录选择器：'+state.recordPath)" class="q-btn shrink-0">${ic.folder}<span>选择路径</span></button>
+            </div>
+
+            <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+              <label class="text-xs shrink-0 w-14" style="color: var(--q-text-sub);">键鼠脚本</label>
+              <select onchange="state.gameScript=this.value" class="q-field flex-1 min-w-[140px] font-mono">
+                ${['gameforpeace.json','FRAG.json','identityv.json','tiktok.json','test.json'].map(f => `<option ${state.gameScript===f?'selected':''}>${f}</option>`).join('')}
+              </select>
+              <button onclick="pushLog('Reloaded keymap directory (5 scripts)');showToast('已刷新 keymap 映射脚本')" class="q-btn shrink-0">刷新脚本</button>
+              <button onclick="pushLog('Applied keymap script: '+state.gameScript);showToast('已应用脚本：'+state.gameScript)" class="q-btn q-btn-primary shrink-0">应用</button>
+            </div>
+
+            <!-- 10 个真实启动选项（2 行 × 5 列紧凑规整网格） -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-1.5 pt-1">
+              ${renderCheck('recordScreen', '录屏')}
+              ${renderCheck('notDisplay', '后台录屏', !state.checks.recordScreen)}
+              ${renderCheck('useReverse', '反向连接')}
+              ${renderCheck('showFps', '显示 FPS')}
+              ${renderCheck('alwaysTop', '始终置顶')}
+              ${renderCheck('closeScreen', '关闭屏幕')}
+              ${renderCheck('frameless', '无边框')}
+              ${renderCheck('stayAwake', '保持常亮')}
+              ${renderCheck('showToolbar', '显示工具条')}
+              ${renderCheck('quitOnClose', '关闭时退出')}
+            </div>
+          </div>
+            </div>
+          ` : ''}
+
+          ${state.adbOpen && !state.adbMaximized ? `
+            <!-- 模拟 Qt QSplitter(Qt::Vertical) 紧凑拖拽分隔条（仅 10px 间距，支持拖拽 & 双击切换最大/默认高度） -->
+            <div onmousedown="startAdbResize(event)" ondblclick="toggleAdbSplitterSnap()"
+                 title="上下拖动调整高度；双击切换最大高度 / 默认高度"
+                 class="h-2.5 shrink-0 flex items-center justify-center cursor-row-resize group select-none">
+              <div class="w-12 h-[3px] rounded-full transition-all group-hover:w-20"
+                   style="background: ${isLogAtMax ? 'var(--q-primary)' : 'var(--q-border-strong)'};"
+                   onmouseover="this.style.background='var(--q-primary)'"
+                   onmouseout="this.style.background='${isLogAtMax ? 'var(--q-primary)' : 'var(--q-border-strong)'}'"></div>
+            </div>
+          ` : `<div class="${state.adbMaximized ? '' : 'h-2 shrink-0'}"></div>`}
+
+          <!-- 卡片 3：ADB 命令与日志（展开时 flex-1 自动吃满剩余全部高度） -->
+          <div class="q-card overflow-hidden flex flex-col ${state.adbOpen ? 'flex-1 min-h-[118px]' : 'shrink-0'}">
+            <div class="px-3 py-2 flex flex-wrap items-center justify-between gap-2 border-b shrink-0" style="background: var(--q-surface-2); border-color: var(--q-border);">
+              <button onclick="toggleAdbOpen()" class="flex items-center gap-1.5 text-xs font-semibold cursor-pointer" style="color: var(--q-text);">
+                <span class="transition-transform inline-block ${state.adbOpen ? '' : '-rotate-90'}">${ic.chevron}</span>
+                ${ic.terminal}
+                <span>ADB 命令与日志</span>
+                <span class="font-mono font-normal text-xs px-1.5 py-0.5 rounded" style="background: var(--q-surface); color: var(--q-text-sub);">${state.adbLogs.length}</span>
+              </button>
+
+              <div class="flex items-center gap-1.5 flex-1 sm:flex-initial justify-end">
+                <input id="adbInputEl" value="${state.adbCmd}" onkeydown="if(event.key==='Enter')runAdb()" class="q-field w-32 sm:w-44 font-mono" placeholder="adb 命令" />
+                <button onclick="runAdb()" class="q-btn q-btn-primary">执行</button>
+                <button onclick="pushLog('Terminated active adb process','WARN');showToast('已终止当前 ADB 进程')" class="q-btn">终止</button>
+                <button onclick="clearAdb()" class="q-btn">清空</button>
+                <button onclick="toggleAdbMaximize()"
+                        title="${state.adbMaximized ? '还原高度' : '占满右侧面板'}"
+                        class="q-btn w-7 px-0"
+                        style="${state.adbMaximized ? 'border-color: var(--q-primary); color: var(--q-primary); background: var(--q-primary-soft);' : ''}">
+                  ${state.adbMaximized ? ic.minimize : ic.maximize}
+                </button>
+              </div>
+            </div>
+            ${state.adbOpen ? `
+              <div id="adbLogBody"
+                   class="p-2.5 font-mono text-xs space-y-1 overflow-y-auto q-scroll flex-1 min-h-0"
+                   style="background: var(--q-input); color: var(--q-text-sub);">
+                ${state.adbLogs.length ? state.adbLogs.map(l => `<div class="leading-relaxed break-all">${l}</div>`).join('') : '<div style="color: var(--q-text-dim);">暂无日志输出</div>'}
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `;
+
+      // Tab 2: 高级显示（1:1 对照 initAdvancedDisplayUi）
+      const adv = state.advDisplay;
+      const disAll = !adv.enabled;
+      const disId = disAll || adv.mode !== 'existing';
+      const disVirt = disAll || adv.mode !== 'virtual' || adv.flexDisplay;
+      const disVirtOnly = disAll || adv.mode !== 'virtual';
+
+      const tabDisplay = `
+        <div class="q-card p-3.5 space-y-3">
+          <div class="flex items-center justify-between gap-2 pb-2.5 border-b" style="border-color: var(--q-border);">
+            <div>
+              <div class="text-xs font-semibold" style="color: var(--q-text);">高级显示 / 虚拟副屏</div>
+              <div class="text-xs mt-0.5" style="color: var(--q-text-sub);">指定独立 Display ID 或创建随窗口缩放的新建虚拟显示器</div>
+            </div>
+            <div onclick="state.advDisplay.enabled=!state.advDisplay.enabled;render()" class="q-check ${adv.enabled ? 'checked' : ''}">
+              <span class="q-check-box">${adv.enabled ? ic.check : ''}</span>
+              <span>启用高级显示</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 ${disAll ? 'opacity-45' : ''}">
+            <div class="space-y-1">
+              <label class="text-xs" style="color: var(--q-text-sub);">显示模式</label>
+              <select ${disAll?'disabled':''} onchange="state.advDisplay.mode=this.value;render()" class="q-field w-full">
+                <option value="primary" ${adv.mode==='primary'?'selected':''}>主屏幕 (Primary display)</option>
+                <option value="existing" ${adv.mode==='existing'?'selected':''}>已有 Display ID</option>
+                <option value="virtual" ${adv.mode==='virtual'?'selected':''}>新建虚拟显示器 (New virtual display)</option>
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs" style="color: var(--q-text-sub);">Display ID</label>
+              <input ${disId?'disabled':''} value="${adv.displayId}" onchange="state.advDisplay.displayId=this.value" placeholder="1" class="q-field w-full font-mono" />
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs" style="color: var(--q-text-sub);">虚拟屏尺寸 / DPI</label>
+              <input ${disVirt?'disabled':''} value="${adv.virtualSize}" onchange="state.advDisplay.virtualSize=this.value" placeholder="1920x1080/240" class="q-field w-full font-mono" />
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs" style="color: var(--q-text-sub);">画面裁剪 (Crop)</label>
+              <input ${disAll?'disabled':''} value="${adv.crop}" onchange="state.advDisplay.crop=this.value" placeholder="width:height:x:y" class="q-field w-full font-mono" />
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs" style="color: var(--q-text-sub);">输入法策略 (IME Policy)</label>
+              <select ${disAll?'disabled':''} onchange="state.advDisplay.imePolicy=this.value" class="q-field w-full">
+                <option value="" ${adv.imePolicy===''?'selected':''}>服务端默认</option>
+                <option value="local" ${adv.imePolicy==='local'?'selected':''}>local</option>
+                <option value="fallback" ${adv.imePolicy==='fallback'?'selected':''}>fallback</option>
+                <option value="hide" ${adv.imePolicy==='hide'?'selected':''}>hide</option>
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs" style="color: var(--q-text-sub);">启动应用 (Start App)</label>
+              <div class="flex gap-1.5">
+                <input ${disAll?'disabled':''} value="${adv.startApp}" onchange="state.advDisplay.startApp=this.value" placeholder="com.android.settings" class="q-field flex-1 min-w-0 font-mono" />
+                <button ${disAll?'disabled':''} onclick="pushLog('Fetching installed packages...');showToast('已刷新设备应用包名列表')" class="q-btn shrink-0">刷新</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+            ${renderAdvCheck('flexDisplay', '随窗口大小动态调整虚拟屏', disVirtOnly)}
+            ${renderAdvCheck('sysDecor', '显示系统状态栏与导航装饰', disVirtOnly)}
+            ${renderAdvCheck('destroyOnClose', '关闭投屏时销毁虚拟屏内容', disVirtOnly)}
+            ${renderAdvCheck('keepActive', '保持设备活跃 (Keep device active)', disAll)}
+          </div>
+        </div>
+      `;
+
+      // Tab 3: 应用配置（1:1 对照 initAdvancedConfigUi）
+      const cfg = state.appConfig;
+      const tabApp = `
+        <div class="q-card p-3.5 space-y-3">
+          <div class="flex items-center justify-between pb-2 border-b" style="border-color: var(--q-border);">
+            <span class="text-xs font-semibold" style="color: var(--q-text);">应用程序配置 (config.ini)</span>
+            <span class="text-xs" style="color: var(--q-text-dim);">mDNS 保存即生效 · OpenGL 需重启</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div class="space-y-1">
+              <label class="text-xs" style="color: var(--q-text-sub);">界面语言</label>
+              <select onchange="state.appConfig.language=this.value" class="q-field w-full">
+                <option value="Auto" ${cfg.language==='Auto'?'selected':''}>自动 (Automatic)</option>
+                <option value="zh_CN" ${cfg.language==='zh_CN'?'selected':''}>简体中文</option>
+                <option value="en_US" ${cfg.language==='en_US'?'selected':''}>English</option>
+                <option value="ja_JP" ${cfg.language==='ja_JP'?'selected':''}>日本語</option>
+                <option value="ko_KR" ${cfg.language==='ko_KR'?'selected':''}>한국어</option>
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs" style="color: var(--q-text-sub);">投屏窗口标题</label>
+              <input value="${cfg.windowTitle}" onchange="state.appConfig.windowTitle=this.value" class="q-field w-full" />
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs" style="color: var(--q-text-sub);">拖放推送文件路径</label>
+              <input value="${cfg.pushPath}" onchange="state.appConfig.pushPath=this.value" placeholder="/sdcard/" class="q-field w-full font-mono" />
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs" style="color: var(--q-text-sub);">最大帧率 (0 = 无限制)</label>
+              <input type="number" min="0" max="1000" value="${cfg.maxFps}" onchange="state.appConfig.maxFps=Number(this.value)" class="q-field w-full font-mono" />
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs" style="color: var(--q-text-sub);">OpenGL 后端</label>
+              <select onchange="state.appConfig.openGl=this.value" class="q-field w-full">
+                <option value="-1" ${cfg.openGl==='-1'?'selected':''}>自动 (Automatic)</option>
+                <option value="0" ${cfg.openGl==='0'?'selected':''}>Software OpenGL</option>
+                <option value="1" ${cfg.openGl==='1'?'selected':''}>OpenGL ES</option>
+                <option value="2" ${cfg.openGl==='2'?'selected':''}>Desktop OpenGL</option>
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs" style="color: var(--q-text-sub);">日志级别</label>
+              <select onchange="state.appConfig.logLevel=this.value" class="q-field w-full font-mono">
+                ${['verbose','debug','info','warn','error'].map(lv => `<option ${cfg.logLevel===lv?'selected':''}>${lv}</option>`).join('')}
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs" style="color: var(--q-text-sub);">设备服务端路径</label>
+              <input value="${cfg.serverPath}" placeholder="/data/local/tmp/scrcpy-server.jar" class="q-field w-full font-mono" />
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs" style="color: var(--q-text-sub);">ADB 可执行文件路径</label>
+              <input value="${cfg.adbPath}" placeholder="留空使用内置 ADB" class="q-field w-full font-mono" />
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs" style="color: var(--q-text-sub);">自定义 Codec Options</label>
+              <input value="${cfg.codecOptions}" placeholder="profile=1,level=2" class="q-field w-full font-mono" />
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs" style="color: var(--q-text-sub);">自定义 Codec Name</label>
+              <input value="${cfg.codecName}" placeholder="OMX.qcom.video.encoder.avc" class="q-field w-full font-mono" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            ${renderAppCheck('mdnsDiscover', '自动发现无线调试设备 (mDNS)', '保存后立即生效')}
+            ${renderAppCheck('renderExpired', '渲染过期视频帧')}
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t" style="border-color: var(--q-border);">
+            <div class="flex flex-wrap gap-2">
+              <button onclick="showToast('已打开配置目录')" class="q-btn">${ic.folder}<span>打开配置目录</span></button>
+              <button onclick="showToast('已打开键鼠脚本目录')" class="q-btn">${ic.folder}<span>打开脚本目录</span></button>
+            </div>
+            <button onclick="pushLog('Saved config.ini (mDNS='+(state.appConfig.mdnsDiscover?'on':'off')+')');openMsgBox('info')" class="q-btn q-btn-primary px-4">保存配置</button>
+          </div>
+        </div>
+      `;
+
+      // 主窗口完整 HTML
+      const mount = document.getElementById('dialogMount');
+      const totalDevices = state.devices.length;
+
+      // 核心：基于「无筛选栏时的实际可用高度」判断是否装不下全部设备（防临界振荡滞回）
+      // 固定扣除：顶栏(38/68) + 左栏内边距(28) + 一键行(32) + 控制卡(222) + 无线卡(106) + 间距(30) + 列表卡标题与内边距(44)
+      const chromeH = state.platform === 'mac' ? 38 : 68;
+      const fixedLeftOverhead = chromeH + 462;
+      const availableListHeight = Math.max(110, state.windowHeight - fixedLeftOverhead);
+      // 每张设备卡片约 52px + 6px 间距 = 58px
+      const neededContentHeight = totalDevices > 0 ? totalDevices * 58 - 6 : 0;
+      const hasActiveQuery = state.deviceSearch.trim().length > 0 || state.deviceFilter !== 'all';
+      const isOverflowing = totalDevices > 0 && neededContentHeight > availableListHeight;
+      const showSearchBar = isOverflowing || hasActiveQuery;
+
+      const q = state.deviceSearch.trim().toLowerCase();
+      const filteredDevices = state.devices.filter(item => {
+        if (state.deviceFilter === 'live' && !item.mirroring) return false;
+        if (state.deviceFilter === 'usb' && item.transport !== 'USB') return false;
+        if (state.deviceFilter === 'wifi' && item.transport === 'USB') return false;
+        if (q && !item.name.toLowerCase().includes(q) && !item.serial.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      const bodyHeight = state.windowHeight - chromeH;
+
+      mount.innerHTML = `
+        <div class="qt-app ${skinCls} rounded-xl border overflow-hidden flex flex-col transition-[max-width] duration-200 ${state.simpleMode ? 'max-w-[372px] mx-auto' : ''}"
+             style="height: ${state.windowHeight}px; background: var(--q-bg); border-color: var(--q-border-strong); box-shadow: var(--q-shadow);">
+          <div class="shrink-0">${renderWindowChrome()}</div>
+
+          <div class="flex-1 min-h-0 grid grid-cols-1 ${state.simpleMode ? '' : 'lg:grid-cols-[348px_minmax(0,1fr)]'}" style="height: ${bodyHeight}px;">
+            <!-- 左栏：设备列表弹性伸缩(flex-1)，底部两个控制卡片固定贴底，与原版 Qt 拉伸行为 1:1 一致 -->
+            <div class="${state.simpleMode ? 'h-full min-h-0 p-3.5 flex flex-col gap-2.5' : 'h-full min-h-0 lg:border-r p-3.5 flex flex-col gap-2.5'}" style="border-color: var(--q-border);">
+
+              <!-- 精简一键连接行 -->
+              <div class="grid grid-cols-2 gap-2 shrink-0">
+                <button onclick="startServer()" class="q-btn q-btn-primary h-[32px]">${ic.usb}<span>一键 USB 连接</span></button>
+                <button onclick="pushLog('Wi-Fi quick connect -> '+state.wirelessIp+':'+state.wirelessPort);showToast('正在尝试 Wi-Fi 一键连接')" class="q-btn h-[32px]">${ic.wifi}<span>一键 Wi-Fi 连接</span></button>
+              </div>
+
+              <!-- 在线设备卡片列表（stretch=1 随窗口高度实时伸缩；溢出时自动切入带筛选视图） -->
+              <div class="q-card p-2 flex-1 min-h-[120px] flex flex-col gap-1.5 overflow-hidden">
+                <div class="flex items-center justify-between px-1 shrink-0">
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="text-xs font-semibold truncate" style="color: var(--q-text);">双击列表连接设备</span>
+                    <span class="text-[11px] font-mono px-1.5 py-0.5 rounded shrink-0"
+                          style="background: var(--q-surface-3); color: var(--q-text-sub);">
+                      ${totalDevices} 台
+                    </span>
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button onclick="state.autoUpdate=!state.autoUpdate;render()" class="text-xs cursor-pointer px-1.5 py-0.5 rounded"
+                      style="background: ${state.autoUpdate ? 'var(--q-primary-soft)' : 'transparent'}; color: ${state.autoUpdate ? 'var(--q-primary)' : 'var(--q-text-dim)'};">
+                      自动刷新
+                    </button>
+                    <button onclick="pushLog('Refreshed ADB & mDNS device list');showToast('已刷新设备列表')" title="刷新设备" class="q-btn q-btn-ghost w-6 h-6 p-0">${ic.refresh}</button>
+                  </div>
+                </div>
+
+                ${showSearchBar ? `
+                  <!-- 当前视口无法一次展示全部设备时，自动展开搜索与筛选栏 -->
+                  <div class="space-y-1.5 px-0.5 shrink-0">
+                    <div class="flex items-center h-[26px] px-2 gap-1.5 rounded-md border" style="background: var(--q-input); border-color: var(--q-border-strong);">
+                      <span style="color: var(--q-text-dim);">${ic.search}</span>
+                      <input id="devSearchEl" value="${state.deviceSearch}" oninput="state.deviceSearch=this.value;render();const el=document.getElementById('devSearchEl');if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);}"
+                             placeholder="搜索设备名 / 序列号 / IP..." class="flex-1 min-w-0 bg-transparent text-xs outline-none" style="color: var(--q-text);" />
+                      ${state.deviceSearch ? `<button onclick="state.deviceSearch='';render()" class="text-xs cursor-pointer" style="color: var(--q-text-dim);">✕</button>` : ''}
+                    </div>
+                    <div class="flex items-center justify-between gap-1">
+                      <div class="inline-flex items-center gap-1">
+                        ${[
+                          ['all', '全部'],
+                          ['live', '投屏中'],
+                          ['usb', 'USB'],
+                          ['wifi', '无线']
+                        ].map(([fk, fl]) => `
+                          <button onclick="state.deviceFilter='${fk}';render()"
+                                  class="px-2 py-0.5 rounded text-[11px] cursor-pointer transition-colors"
+                                  style="background: ${state.deviceFilter===fk ? 'var(--q-primary-soft)' : 'var(--q-surface-2)'}; color: ${state.deviceFilter===fk ? 'var(--q-primary)' : 'var(--q-text-sub)'};">
+                            ${fl}
+                          </button>
+                        `).join('')}
+                      </div>
+                      <span class="text-[11px] font-mono" style="color: var(--q-text-dim);">${filteredDevices.length}/${totalDevices}</span>
+                    </div>
+                  </div>
+                ` : ''}
+
+                <div class="flex-1 min-h-0 overflow-y-auto q-scroll pr-0.5">
+                  ${totalDevices === 0 ? `
+                    <!-- 0 台：居中空状态引导（随窗口高度自适应居中） -->
+                    <div class="h-full flex flex-col items-center justify-center text-center px-4 gap-2 select-none">
+                      <div class="w-10 h-10 rounded-full flex items-center justify-center" style="background: var(--q-surface-2); color: var(--q-text-dim);">
+                        ${ic.phoneOff}
+                      </div>
+                      <div class="space-y-0.5">
+                        <div class="text-xs font-medium" style="color: var(--q-text-sub);">未检测到在线设备</div>
+                        <div class="text-[11px] leading-relaxed" style="color: var(--q-text-dim);">请插入 USB 数据线，或开启手机无线调试（支持 mDNS 自动发现）</div>
+                      </div>
+                      <button onclick="setDeviceCount(1);showToast('已模拟重新扫描并发现 1 台设备')" class="q-btn h-[26px] mt-0.5">${ic.refresh}<span>立即刷新</span></button>
+                    </div>
+                  ` : filteredDevices.length === 0 ? `
+                    <div class="h-full flex flex-col items-center justify-center text-center gap-1.5 select-none">
+                      <span class="text-xs" style="color: var(--q-text-dim);">没有匹配“${state.deviceSearch || state.deviceFilter}”的设备</span>
+                      <button onclick="state.deviceSearch='';state.deviceFilter='all';render()" class="q-btn h-[24px] text-[11px]">重置筛选</button>
+                    </div>
+                  ` : `
+                    <div class="space-y-1.5">
+                      ${filteredDevices.map(item => {
+                        const sel = d && item.id === d.id;
+                        const badgeStyle = item.transport === 'USB'
+                          ? 'background: var(--q-primary-soft); color: var(--q-primary);'
+                          : (item.transport === 'mDNS'
+                            ? 'background: var(--q-success-soft); color: var(--q-success);'
+                            : 'background: var(--q-surface-3); color: var(--q-text-sub);');
+                        return `
+                          <div onclick="selectDevice('${item.id}')" ondblclick="toggleMirrorDbl('${item.id}')"
+                            class="px-2.5 py-2 rounded-lg border cursor-pointer transition-all select-none"
+                            style="background: ${sel ? 'var(--q-primary-soft)' : 'var(--q-surface-2)'}; border-color: ${sel ? 'var(--q-primary)' : 'var(--q-border)'};">
+                            <div class="flex items-center justify-between gap-2">
+                              <div class="flex items-center gap-1.5 min-w-0">
+                                <span class="w-2 h-2 rounded-full shrink-0" style="background: ${item.mirroring ? 'var(--q-success)' : 'var(--q-text-dim)'};"></span>
+                                <span class="text-xs font-semibold truncate" style="color: var(--q-text);">${item.name}</span>
+                              </div>
+                              <span class="text-[11px] px-1.5 py-0.5 rounded font-medium shrink-0" style="${badgeStyle}">${item.transport}</span>
+                            </div>
+                            <div class="flex items-center justify-between gap-2 mt-1">
+                              <span class="text-[11px] font-mono truncate" style="color: var(--q-text-sub);">${item.serial}</span>
+                              <span class="text-[11px] font-mono shrink-0" style="color: ${item.mirroring ? 'var(--q-success)' : 'var(--q-text-dim)'};">
+                                ${item.mirroring ? `LIVE · ${item.fps}fps` : '待机'}
+                              </span>
+                            </div>
+                          </div>
+                        `;
+                      }).join('')}
+                      <div class="pt-2 pb-1 text-center text-[11px] select-none" style="color: var(--q-text-dim);">
+                        ${showSearchBar ? '— 没有更多设备 · 双击设备即可投屏 —' : '— 双击设备即可投屏 —'}
+                      </div>
+                    </div>
+                  `}
+                </div>
+              </div>
+
+              <!-- 设备控制与服务（原 USB line 区域，1:1 保留所有按钮；0 台设备时自动安全置灰） -->
+              <div class="q-card p-2.5 space-y-2 shrink-0">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-semibold shrink-0" style="color: var(--q-text);">设备与服务控制</span>
+                  <span class="text-xs font-mono truncate" style="color: var(--q-text-dim);">${d ? d.serial : '无选中设备'}</span>
+                </div>
+
+                <!-- 昵称编辑 -->
+                <div class="flex items-center gap-1.5">
+                  <input id="nickInputEl" value="${d ? state.nickInput : ''}" ${d ? '' : 'disabled'} class="q-field flex-1 min-w-0" placeholder="${d ? '设备备注名' : '连接设备后可改名'}" />
+                  <button onclick="updateNickName()" ${d ? '' : 'disabled'} class="q-btn shrink-0 px-3">更新名称</button>
+                </div>
+
+                <!-- 序列号下拉 -->
+                <select onchange="selectDevice(this.value)" ${d ? '' : 'disabled'} class="q-field w-full font-mono">
+                  ${state.devices.length
+                    ? state.devices.map(item => `<option value="${item.id}" ${d && item.id===d.id?'selected':''}>${item.serial} (${item.name})</option>`).join('')
+                    : `<option>— 未检测到设备 —</option>`}
+                </select>
+
+                <!-- 主控制行：启动服务 / 停止服务 / 停止全部 -->
+                <div class="grid grid-cols-3 gap-1.5">
+                  <button onclick="startServer()" ${d ? '' : 'disabled'} class="q-btn q-btn-primary px-2">${ic.play}<span>启动服务</span></button>
+                  <button onclick="stopServer()" ${d ? '' : 'disabled'} class="q-btn px-2 ${d && d.mirroring ? 'q-btn-danger' : ''}">${ic.stop}<span>停止服务</span></button>
+                  <button onclick="stopAllServers()" ${state.devices.some(x=>x.mirroring) ? '' : 'disabled'} class="q-btn px-2">停止全部</button>
+                </div>
+
+                <!-- 辅助工具行：获取设备 IP / 启动 adbd / 刷新设备 -->
+                <div class="grid grid-cols-3 gap-1.5">
+                  <button onclick="pushLog('Device IP: '+curDev().ip);showToast('设备 IP: '+curDev().ip)" ${d ? '' : 'disabled'} class="q-btn px-2">获取设备 IP</button>
+                  <button onclick="pushLog('adb tcpip 5555 -> restarting in TCP mode');showToast('已启动设备 adbd (5555)')" ${d ? '' : 'disabled'} class="q-btn px-2">启动 adbd</button>
+                  <button onclick="pushLog('Refreshed devices');showToast('已刷新设备列表')" class="q-btn px-2">刷新设备</button>
+                </div>
+
+                <!-- 音频行：安装 sndcpy / 开始音频 / 停止音频 -->
+                <div class="grid grid-cols-3 gap-1.5 pt-1.5 border-t" style="border-color: var(--q-border);">
+                  <button onclick="pushLog('Installing sndcpy.apk to '+curDev().serial);showToast('正在安装 sndcpy')" ${d ? '' : 'disabled'} class="q-btn px-2">安装 sndcpy</button>
+                  <button onclick="startAudio()" ${d ? '' : 'disabled'} class="q-btn px-2" style="${d && d.audio ? 'border-color: var(--q-primary); color: var(--q-primary); background: var(--q-primary-soft);' : ''}">${ic.audio}<span>开始音频</span></button>
+                  <button onclick="stopAudio()" ${d ? '' : 'disabled'} class="q-btn px-2">停止音频</button>
+                </div>
+              </div>
+
+              <!-- 无线连接（原 Wireless 区域：可编辑 IP/Port 历史下拉框 + 清理历史菜单） -->
+              <div class="q-card p-2.5 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="text-xs font-semibold shrink-0" style="color: var(--q-text);">无线连接</span>
+                    <span class="text-xs truncate" style="color: var(--q-text-dim);">IP : 端口</span>
+                  </div>
+
+                  <!-- 卡片右上角低调「清理历史」QToolButton + QMenu -->
+                  <div class="relative shrink-0">
+                    ${(() => {
+                      const hasAny = state.ipHistory.length > 0 || state.portHistory.length > 0;
+                      return `
+                        <button onclick="${hasAny ? "toggleHistoryMenu('clearMenu', event)" : ''}" ${hasAny ? '' : 'disabled'}
+                                title="${hasAny ? '清理 IP 或端口历史记录' : '暂无历史记录'}"
+                                class="h-[22px] px-1.5 rounded text-xs inline-flex items-center gap-1 transition-colors ${hasAny ? 'cursor-pointer' : 'opacity-40 cursor-not-allowed'}"
+                                style="color: ${state.openDropdown==='clearMenu' ? 'var(--q-text)' : 'var(--q-text-dim)'}; background: ${state.openDropdown==='clearMenu' ? 'var(--q-surface-3)' : 'transparent'};"
+                                onmouseover="if(${hasAny})this.style.color='var(--q-text)'"
+                                onmouseout="if(${hasAny} && state.openDropdown!=='clearMenu')this.style.color='var(--q-text-dim)'">
+                          ${ic.trash}<span>清理历史</span>
+                        </button>
+                      `;
+                    })()}
+                    ${state.openDropdown === 'clearMenu' ? `
+                      <div onclick="event.stopPropagation()" class="absolute right-0 bottom-full mb-1 z-30 w-44 rounded-lg border shadow-xl py-1"
+                           style="background: var(--q-surface); border-color: var(--q-border-strong);">
+                        <button onclick="clearHistory('ip', event)" ${state.ipHistory.length ? '' : 'disabled'}
+                                class="w-full px-3 py-1.5 text-left text-xs flex items-center justify-between transition-colors ${state.ipHistory.length ? 'cursor-pointer' : 'opacity-40 cursor-not-allowed'}"
+                                style="color: var(--q-text);"
+                                onmouseover="if(${state.ipHistory.length})this.style.background='var(--q-surface-3)'"
+                                onmouseout="this.style.background='transparent'">
+                          <span>清空 IP 历史</span>
+                          <span class="font-mono" style="color: var(--q-text-dim);">${state.ipHistory.length}</span>
+                        </button>
+                        <button onclick="clearHistory('port', event)" ${state.portHistory.length ? '' : 'disabled'}
+                                class="w-full px-3 py-1.5 text-left text-xs flex items-center justify-between transition-colors ${state.portHistory.length ? 'cursor-pointer' : 'opacity-40 cursor-not-allowed'}"
+                                style="color: var(--q-text);"
+                                onmouseover="if(${state.portHistory.length})this.style.background='var(--q-surface-3)'"
+                                onmouseout="this.style.background='transparent'">
+                          <span>清空端口历史</span>
+                          <span class="font-mono" style="color: var(--q-text-dim);">${state.portHistory.length}</span>
+                        </button>
+                        <div class="my-1 border-t" style="border-color: var(--q-border);"></div>
+                        <button onclick="clearHistory('all', event)"
+                                class="w-full px-3 py-1.5 text-left text-xs font-medium cursor-pointer transition-colors"
+                                style="color: var(--q-danger);"
+                                onmouseover="this.style.background='var(--q-danger-soft)'"
+                                onmouseout="this.style.background='transparent'">
+                          清空全部无线历史
+                        </button>
+                      </div>
+                    ` : ''}
+                  </div>
+                </div>
+                <div class="flex items-center gap-1">
+                  <!-- IP 可编辑下拉框（支持右键兼容清空） -->
+                  <div class="relative flex-1 min-w-0" oncontextmenu="event.preventDefault();toggleHistoryMenu('clearMenu', event)">
+                    <div class="flex items-center h-[28px] rounded-md border overflow-hidden transition-colors"
+                         style="background: var(--q-input); border-color: ${state.openDropdown==='ip' ? 'var(--q-primary)' : 'var(--q-border-strong)'};">
+                      <input value="${state.wirelessIp}" oninput="state.wirelessIp=this.value"
+                             class="flex-1 min-w-0 h-full px-2 bg-transparent text-xs font-mono outline-none" style="color: var(--q-text);" placeholder="192.168.x.x" />
+                      <button onclick="toggleHistoryMenu('ip', event)" title="选择 IP 历史记录"
+                              class="w-6 h-full flex items-center justify-center border-l cursor-pointer shrink-0 transition-colors"
+                              style="border-color: var(--q-border); color: var(--q-text-sub); background: var(--q-surface-2);">
+                        <span class="transition-transform inline-block ${state.openDropdown==='ip' ? 'rotate-180' : ''}">${ic.chevron}</span>
+                      </button>
+                    </div>
+                    ${state.openDropdown === 'ip' ? `
+                      <div onclick="event.stopPropagation()" class="absolute left-0 right-0 bottom-full mb-1 z-30 rounded-lg border shadow-xl overflow-hidden"
+                           style="background: var(--q-surface); border-color: var(--q-border-strong);">
+                        <div class="max-h-36 overflow-y-auto q-scroll py-1">
+                          ${state.ipHistory.length ? state.ipHistory.map(ip => `
+                            <div onclick="pickHistory('ip','${ip}')"
+                                 class="px-2.5 py-1.5 text-xs font-mono cursor-pointer flex items-center justify-between transition-colors"
+                                 style="background: ${ip===state.wirelessIp ? 'var(--q-primary-soft)' : 'transparent'}; color: ${ip===state.wirelessIp ? 'var(--q-primary)' : 'var(--q-text)'};"
+                                 onmouseover="if('${ip}'!=='${state.wirelessIp}')this.style.background='var(--q-surface-3)'"
+                                 onmouseout="if('${ip}'!=='${state.wirelessIp}')this.style.background='transparent'">
+                              <span>${ip}</span>
+                              ${ip===state.wirelessIp ? `<span class="text-[10px]">当前</span>` : ''}
+                            </div>
+                          `).join('') : `<div class="px-2.5 py-2 text-xs" style="color: var(--q-text-dim);">暂无 IP 历史</div>`}
+                        </div>
+                      </div>
+                    ` : ''}
+                  </div>
+
+                  <span class="text-xs font-mono px-0.5" style="color: var(--q-text-dim);">:</span>
+
+                  <!-- 端口可编辑下拉框（支持右键兼容清空） -->
+                  <div class="relative w-[92px] shrink-0" oncontextmenu="event.preventDefault();toggleHistoryMenu('clearMenu', event)">
+                    <div class="flex items-center h-[28px] rounded-md border overflow-hidden transition-colors"
+                         style="background: var(--q-input); border-color: ${state.openDropdown==='port' ? 'var(--q-primary)' : 'var(--q-border-strong)'};">
+                      <input value="${state.wirelessPort}" oninput="state.wirelessPort=this.value"
+                             class="flex-1 min-w-0 h-full px-2 bg-transparent text-xs font-mono outline-none" style="color: var(--q-text);" placeholder="5555" />
+                      <button onclick="toggleHistoryMenu('port', event)" title="选择端口历史记录"
+                              class="w-6 h-full flex items-center justify-center border-l cursor-pointer shrink-0 transition-colors"
+                              style="border-color: var(--q-border); color: var(--q-text-sub); background: var(--q-surface-2);">
+                        <span class="transition-transform inline-block ${state.openDropdown==='port' ? 'rotate-180' : ''}">${ic.chevron}</span>
+                      </button>
+                    </div>
+                    ${state.openDropdown === 'port' ? `
+                      <div onclick="event.stopPropagation()" class="absolute left-0 right-0 bottom-full mb-1 z-30 rounded-lg border shadow-xl overflow-hidden"
+                           style="background: var(--q-surface); border-color: var(--q-border-strong);">
+                        <div class="max-h-36 overflow-y-auto q-scroll py-1">
+                          ${state.portHistory.length ? state.portHistory.map(pt => `
+                            <div onclick="pickHistory('port','${pt}')"
+                                 class="px-2.5 py-1.5 text-xs font-mono cursor-pointer transition-colors"
+                                 style="background: ${pt===state.wirelessPort ? 'var(--q-primary-soft)' : 'transparent'}; color: ${pt===state.wirelessPort ? 'var(--q-primary)' : 'var(--q-text)'};"
+                                 onmouseover="if('${pt}'!=='${state.wirelessPort}')this.style.background='var(--q-surface-3)'"
+                                 onmouseout="if('${pt}'!=='${state.wirelessPort}')this.style.background='transparent'">
+                              ${pt}
+                            </div>
+                          `).join('') : `<div class="px-2.5 py-2 text-xs" style="color: var(--q-text-dim);">暂无历史</div>`}
+                        </div>
+                      </div>
+                    ` : ''}
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-1.5">
+                  <button onclick="wirelessConnect()" class="q-btn q-btn-primary">无线连接</button>
+                  <button onclick="pushLog('adb disconnect '+state.wirelessIp+':'+state.wirelessPort);showToast('已断开无线连接')" class="q-btn">无线断开</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 右栏：3 Tab 配置面板（Simple Mode 时整栏隐藏；启动配置内含 QSplitter 纵向弹性布局） -->
+            ${!state.simpleMode ? `
+              <div class="h-full min-h-0 flex flex-col p-3.5 gap-3 min-w-0">
+                <!-- 现代分段式 Tab 栏 -->
+                <div class="flex items-center justify-between gap-2 flex-wrap shrink-0">
+                  <div class="inline-flex items-center gap-1 p-1 rounded-lg border" style="background: var(--q-surface); border-color: var(--q-border);">
+                    ${[
+                      ['start', '启动配置', ic.sliders],
+                      ['display', '高级显示', ic.monitor],
+                      ['app', '应用配置', ic.cog]
+                    ].map(([k, lbl, icon]) => `
+                      <button onclick="state.activeTab='${k}';render()"
+                        class="h-[26px] px-3 rounded-md text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                        style="background: ${state.activeTab===k ? 'var(--q-primary)' : 'transparent'}; color: ${state.activeTab===k ? '#fff' : 'var(--q-text-sub)'};">
+                        ${icon}<span>${lbl}</span>
+                      </button>
+                    `).join('')}
+                  </div>
+
+                  <span class="text-xs font-mono hidden sm:inline" style="color: var(--q-text-dim);">
+                    目标：${d ? d.name : '未连接设备'}
+                  </span>
+                </div>
+
+                ${state.activeTab === 'start'
+                  ? tabStart
+                  : `<div class="flex-1 min-h-0 overflow-y-auto q-scroll pr-0.5">${state.activeTab === 'display' ? tabDisplay : tabApp}</div>`}
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    // ==================== 渲染联动投屏窗口 VideoForm + 磁吸 ToolForm ====================
+    function renderVideoAndTool() {
+      const mount = document.getElementById('videoMount');
+      const grid = document.getElementById('workspaceGrid');
+
+      if (!state.showMirrorStage) {
+        mount.classList.add('hidden');
+        grid.classList.remove('xl:grid-cols-[minmax(0,1fr)_328px]');
+        grid.classList.add('xl:grid-cols-1');
+        return;
+      }
+
+      mount.classList.remove('hidden');
+      grid.classList.remove('xl:grid-cols-1');
+      grid.classList.add('xl:grid-cols-[minmax(0,1fr)_328px]');
+
+      const d = curDev();
+      const skinCls = state.skin === 'dark' ? 'skin-dark' : 'skin-light';
+      const isCam = state.videoSource === 'camera';
+      const v = state.video;
+
+      const tBtn = (icon, tip, color, fn) => `
+        <button onclick="${fn}" title="${tip}"
+          class="w-7 h-7 rounded-md flex items-center justify-center cursor-pointer transition-colors"
+          style="color: ${color || 'var(--q-text)'}; background: ${color ? 'var(--q-surface-3)' : 'transparent'};"
+          onmouseover="this.style.background='var(--q-surface-3)'"
+          onmouseout="this.style.background='${color ? 'var(--q-surface-3)' : 'transparent'}'">
+          ${icon}
+        </button>
+      `;
+
+      // 1:1 对应 toolform.ui 全部 17 个投屏按钮 / 4 个相机模式按钮
+      const isHost = !!(d && d.isHost);
+      const isMirroring = !!(d && d.mirroring);
+      const hasAudio = !!(d && d.audio);
+      const devName = d ? d.name : '未连接设备';
+      const devFps = d ? d.fps : 0;
+
+      const toolButtons = isCam ? `
+        ${tBtn(ic.fullscreen, '全屏 (Ctrl+F)', '', "toolAction('全屏切换')")}
+        <div class="w-4 h-px my-0.5" style="background: var(--q-border);"></div>
+        ${tBtn(ic.torch, '闪光灯 / 手电筒', v.torch ? 'var(--q-warning)' : '', "toolAction(state.video.torch?'关闭闪光灯':'开启闪光灯',()=>{state.video.torch=!state.video.torch})")}
+        ${tBtn(ic.zoomOut, '缩小焦距', '', "toolAction('相机缩小',()=>{state.video.zoom=Math.max(1, +(state.video.zoom-0.5).toFixed(1))})")}
+        ${tBtn(ic.zoomIn, '放大焦距', '', "toolAction('相机放大',()=>{state.video.zoom=Math.min(5, +(state.video.zoom+0.5).toFixed(1))})")}
+      ` : `
+        ${tBtn(ic.group, '群控开关（绿=主控 / 红=关闭）', isHost ? 'var(--q-success)' : 'var(--q-danger)', "if(!curDev()){showToast('当前无设备');return;}toolAction(curDev().isHost?'已退出群控':'已设为群控主控',()=>{curDev().isHost=!curDev().isHost})")}
+        ${tBtn(ic.fullscreen, '全屏 (Ctrl+F)', '', "toolAction('投屏窗口全屏切换')")}
+        <div class="w-4 h-px my-0.5" style="background: var(--q-border);"></div>
+        ${tBtn(ic.notify, '展开通知栏 (Ctrl+N)', '', "toolAction('已展开手机通知栏')")}
+        ${tBtn(ic.quickSet, '展开快捷设置 (Ctrl+Alt+N)', '', "toolAction('已展开快捷设置面板')")}
+        ${tBtn(ic.rotate, '旋转设备画面 (Ctrl+R)', '', "toolAction('画面方向已旋转',()=>{state.video.landscape=!state.video.landscape})")}
+        ${tBtn(ic.touch, '显示触摸点', v.showTouch ? 'var(--q-primary)' : '', "toolAction(state.video.showTouch?'关闭触摸点显示':'开启触摸点显示',()=>{state.video.showTouch=!state.video.showTouch})")}
+        ${tBtn(ic.eye, '点亮屏幕', '', "toolAction('已点亮手机屏幕',()=>{state.video.screenOff=false})")}
+        ${tBtn(ic.eyeOff, '关闭屏幕 (Ctrl+O)', v.screenOff ? 'var(--q-primary)' : '', "toolAction('已关闭手机屏幕（息屏投屏）',()=>{state.video.screenOff=true})")}
+        ${tBtn(ic.power, '电源键 (Ctrl+P)', 'var(--q-danger)', "toolAction('已发送电源键事件')")}
+        <div class="w-4 h-px my-0.5" style="background: var(--q-border);"></div>
+        ${tBtn(ic.volUp, '音量+ (Ctrl+Up)', '', "toolAction('音量 +',()=>{state.video.volume=Math.min(100,state.video.volume+10)})")}
+        ${tBtn(ic.volDown, '音量- (Ctrl+Down)', '', "toolAction('音量 -',()=>{state.video.volume=Math.max(0,state.video.volume-10)})")}
+        ${tBtn(ic.shot, '截图', '', "toolAction('已保存设备截图')")}
+        ${tBtn(ic.clip, '复制剪贴板文本', '', "toolAction('已同步剪贴板文本')")}
+        <div class="w-4 h-px my-0.5" style="background: var(--q-border);"></div>
+        ${tBtn(ic.appSwitch, '最近任务 (Ctrl+S)', '', "toolAction('最近任务列表')")}
+        ${tBtn(ic.menu, '菜单键 (Ctrl+M)', '', "toolAction('菜单键')")}
+        ${tBtn(ic.home, '主页键 (Ctrl+H)', '', "toolAction('返回桌面 Home')")}
+        ${tBtn(ic.back, '返回键 (Ctrl+B)', '', "toolAction('返回上一页')")}
+      `;
+
+      const frameW = v.landscape ? 'w-[300px]' : 'w-[228px]';
+      const frameH = v.landscape ? 'h-[190px]' : 'h-[430px]';
+
+      mount.innerHTML = `
+        <div class="qt-app ${skinCls} space-y-2.5">
+          <div class="flex items-center justify-between px-1">
+            <span class="text-xs font-semibold text-[var(--foreground)]">联动预览：VideoForm + 磁吸 ToolForm</span>
+            <span class="text-xs text-[var(--muted-foreground)]">${state.checks.frameless ? '无边框态' : '标准窗态'}</span>
+          </div>
+
+          <div class="flex items-start justify-center gap-2.5 p-3.5 rounded-xl border border-[var(--border)] bg-[var(--card)]">
+            <!-- 投屏窗口 VideoForm -->
+            <div class="${frameW} rounded-xl border overflow-hidden transition-all duration-200 flex flex-col shrink-0"
+                 style="background: #090b10; border-color: var(--q-border-strong); box-shadow: var(--q-shadow);">
+              ${!state.checks.frameless ? `
+                <div class="h-[26px] px-2.5 flex items-center justify-between border-b select-none"
+                     style="background: var(--q-titlebar); border-color: var(--q-border);">
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="w-2.5 h-2.5 rounded-full" style="background:#ff5f57;"></span>
+                    <span class="w-2.5 h-2.5 rounded-full" style="background:#febc2e;"></span>
+                    <span class="w-2.5 h-2.5 rounded-full" style="background:#28c840;"></span>
+                    <span class="text-[11px] font-medium truncate ml-1" style="color: var(--q-text);">${devName}</span>
+                  </div>
+                  ${state.checks.alwaysTop ? `<span class="text-[10px] px-1 rounded" style="background: var(--q-primary-soft); color: var(--q-primary);">置顶</span>` : ''}
+                </div>
+              ` : ''}
+
+              <!-- OpenGL / Metal 视频画面区 -->
+              <div class="${frameH} relative flex flex-col justify-between p-3 select-none transition-all duration-200 ${!isMirroring ? 'bg-[#0b0d12]' : (isCam ? 'camera-feed' : 'phone-wallpaper')}">
+                <!-- 顶部状态与 FPS 角标 -->
+                <div class="flex items-center justify-between text-[11px] font-mono">
+                  ${state.checks.showFps && isMirroring ? `
+                    <span class="px-1.5 py-0.5 rounded font-semibold" style="background: rgba(0,0,0,0.55); color: #22c55e;">FPS: ${devFps}</span>
+                  ` : `<span></span>`}
+                  <div class="flex items-center gap-1">
+                    ${state.checks.recordScreen && isMirroring ? `<span class="px-1.5 py-0.5 rounded text-white" style="background: rgba(239,68,68,0.85);">● REC</span>` : ''}
+                    ${hasAudio ? `<span class="px-1.5 py-0.5 rounded text-white" style="background: rgba(59,130,246,0.8);">AUDIO</span>` : ''}
+                  </div>
+                </div>
+
+                <!-- 画面中心内容 -->
+                <div class="text-center space-y-1.5 px-2">
+                  ${!isMirroring ? `
+                    <div class="text-xs font-medium text-slate-300">${d ? '未启动投屏' : '暂无在线设备'}</div>
+                    <div class="text-[11px] text-slate-500">${d ? '点击左侧「启动服务」或双击设备开始' : '请先通过 USB 或无线连接设备'}</div>
+                  ` : isCam ? `
+                    <div class="w-12 h-12 rounded-full border-2 border-amber-400/60 mx-auto flex items-center justify-center text-amber-300 text-xs font-mono">${v.zoom}x</div>
+                    <div class="text-xs font-medium text-white">摄像头实时流 · ${state.cameraFacing}</div>
+                    <div class="text-[11px] text-slate-300">${v.torch ? '闪光灯已开启' : '闪光灯关闭'}</div>
+                  ` : `
+                    <div class="text-2xl font-light tracking-wide text-white font-mono">12:40</div>
+                    <div class="text-[11px] text-slate-200/90">${devName} · ${state.maxSize === 'original' ? '原生分辨率' : state.maxSize + 'p'}</div>
+                    ${v.screenOff ? `<div class="inline-block text-[11px] px-2 py-0.5 rounded-full bg-black/55 text-sky-300">手机端已息屏运行</div>` : ''}
+                    ${v.showTouch ? `<div class="inline-block text-[11px] px-2 py-0.5 rounded-full bg-blue-500/35 text-blue-200">已显示触摸点</div>` : ''}
+                  `}
+                </div>
+
+                <!-- 底部操作回显条 -->
+                <div class="flex items-center justify-between text-[11px] px-2 py-1 rounded-md" style="background: rgba(0,0,0,0.48); color: #cbd5e1;">
+                  <span class="truncate">${v.lastAction}</span>
+                  <span class="font-mono shrink-0 ml-1">${v.volume}%</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 磁吸侧边悬浮工具条 ToolForm（受「显示工具条」实时控制） -->
+            ${state.checks.showToolbar ? `
+              <div class="rounded-xl border p-1 flex flex-col items-center gap-0.5 shrink-0"
+                   style="background: var(--q-surface); border-color: var(--q-border-strong); box-shadow: var(--q-shadow);">
+                <div class="w-4 h-1 rounded-full my-1" style="background: var(--q-border-strong);" title="顶部拖拽区"></div>
+                ${toolButtons}
+              </div>
+            ` : `
+              <div class="text-xs text-[var(--muted-foreground)] px-2 py-6 border border-dashed border-[var(--border)] rounded-lg text-center w-14 leading-relaxed">
+                工具条<br/>已隐藏
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    // ==================== 渲染 PresetConfigDialog 弹窗 ====================
+    function renderPresetModal() {
+      const backdrop = document.getElementById('presetModalBackdrop');
+      const mount = document.getElementById('presetModalMount');
+      if (!state.presetModalOpen) {
+        backdrop.classList.add('hidden');
+        backdrop.classList.remove('flex');
+        return;
+      }
+
+      backdrop.classList.remove('hidden');
+      backdrop.classList.add('flex');
+      const skinCls = state.skin === 'dark' ? 'skin-dark' : 'skin-light';
+      const lv = mtkLevels[state.mtkLevel];
+
+      mount.innerHTML = `
+        <div class="qt-app ${skinCls} rounded-xl border overflow-hidden"
+             style="background: var(--q-bg); border-color: var(--q-border-strong); box-shadow: var(--q-shadow);">
+          <div class="h-[36px] px-3.5 flex items-center justify-between border-b" style="background: var(--q-titlebar); border-color: var(--q-border);">
+            <span class="text-xs font-semibold" style="color: var(--q-text);">MTK Encoder Settings (PresetConfigDialog)</span>
+            <button onclick="closePresetModal()" class="q-btn q-btn-ghost w-6 h-6 p-0">✕</button>
+          </div>
+          <div class="p-4 space-y-3">
+            <!-- 真实 MTK 警示条 -->
+            <div class="p-2.5 rounded-lg border text-xs leading-relaxed"
+                 style="background: var(--q-warning-soft); border-color: rgba(245, 158, 11, 0.35); color: var(--q-warning);">
+              此功能仅适用于联发科 (MediaTek / MTK) 芯片设备。在非 MTK 设备上使用可能导致编码失败或画面异常。
+            </div>
+
+            <!-- 编码优化等级分组 -->
+            <div class="q-card p-3 space-y-2.5">
+              <div class="text-xs font-semibold" style="color: var(--q-text);">编码优化等级 (Encoding Optimization Level)</div>
+              <div class="flex items-center gap-2.5">
+                <label class="text-xs shrink-0" style="color: var(--q-text-sub);">预设方案</label>
+                <select onchange="setMtkLevel(this.value)" class="q-field flex-1">
+                  ${mtkLevels.map((item, idx) => `<option value="${idx}" ${state.mtkLevel===idx?'selected':''}>${item.label}</option>`).join('')}
+                </select>
+              </div>
+              <div class="p-2.5 rounded-md text-xs leading-relaxed" style="background: var(--q-surface-2); color: var(--q-text-sub);">
+                ${lv.desc}
+              </div>
+            </div>
+
+            <div class="flex justify-end pt-1">
+              <button onclick="closePresetModal()" class="q-btn q-btn-primary px-4">完成并关闭</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ==================== 渲染美化版 QMessageBox ====================
+    function renderMsgBox() {
+      const backdrop = document.getElementById('msgBoxBackdrop');
+      const mount = document.getElementById('msgBoxMount');
+      if (!state.msgBox.open) {
+        backdrop.classList.add('hidden');
+        backdrop.classList.remove('flex');
+        return;
+      }
+
+      backdrop.classList.remove('hidden');
+      backdrop.classList.add('flex');
+      const skinCls = state.skin === 'dark' ? 'skin-dark' : 'skin-light';
+      const presets = {
+        info: {
+          winTitle: '配置已保存',
+          heading: '设置已保存到 config.ini',
+          body: 'mDNS 无线自动发现等选项已立即生效，OpenGL 后端与语言更改将在重启 QtScrcpy 后生效。',
+          color: 'var(--q-primary)',
+          soft: 'var(--q-primary-soft)',
+          btnText: '确定',
+          btnCls: 'q-btn-primary',
+          svg: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`
+        },
+        warning: {
+          winTitle: '打开目录失败',
+          heading: '无法打开目标目录',
+          body: '目录 ~/Movies/QtScrcpy 不存在或当前进程没有访问权限，请检查路径设置。',
+          color: 'var(--q-warning)',
+          soft: 'var(--q-warning-soft)',
+          btnText: '知道了',
+          btnCls: 'q-btn-primary',
+          svg: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`
+        },
+        error: {
+          winTitle: '保存失败',
+          heading: '无法写入 config.ini',
+          body: '配置文件可能被占用或所在目录为只读状态。原配置文件已保留，未被覆盖。',
+          color: 'var(--q-danger)',
+          soft: 'var(--q-danger-soft)',
+          btnText: '关闭',
+          btnCls: 'q-btn-danger',
+          svg: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="12" r="9"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`
+        }
+      };
+      const cur = presets[state.msgBox.type] || presets.info;
+
+      const titleBar = state.platform === 'mac' ? `
+        <div class="h-[34px] px-3 flex items-center justify-between border-b select-none"
+             style="background: var(--q-titlebar); border-color: var(--q-border);">
+          <div class="flex items-center gap-[7px]">
+            <button onclick="closeMsgBox()" class="w-3 h-3 rounded-full cursor-pointer" style="background: #ff5f57;"></button>
+            <span class="w-3 h-3 rounded-full opacity-35" style="background: var(--q-text-dim);"></span>
+            <span class="w-3 h-3 rounded-full opacity-35" style="background: var(--q-text-dim);"></span>
+          </div>
+          <span class="text-xs font-medium" style="color: var(--q-text-sub);">${cur.winTitle}</span>
+          <span class="w-11"></span>
+        </div>
+      ` : `
+        <div class="h-[32px] px-3 flex items-center justify-between border-b select-none"
+             style="background: var(--q-titlebar); border-color: var(--q-border);">
+          <span class="text-xs font-medium" style="color: var(--q-text);">${cur.winTitle}</span>
+          <button onclick="closeMsgBox()" class="q-btn q-btn-ghost w-6 h-6 p-0">✕</button>
+        </div>
+      `;
+
+      mount.innerHTML = `
+        <div class="qt-app ${skinCls} rounded-xl border overflow-hidden"
+             style="background: var(--q-surface); border-color: var(--q-border-strong); box-shadow: var(--q-shadow);">
+          ${titleBar}
+
+          <!-- 无任何多余 QLabel 边框的纯净正文布局 -->
+          <div class="p-5 flex items-start gap-3.5">
+            <div class="w-9 h-9 rounded-full flex items-center justify-center shrink-0 mt-0.5"
+                 style="background: ${cur.soft}; color: ${cur.color};">
+              ${cur.svg}
+            </div>
+            <div class="min-w-0 space-y-1.5">
+              <div class="text-sm font-semibold leading-snug" style="color: var(--q-text);">${cur.heading}</div>
+              <div class="text-xs leading-relaxed" style="color: var(--q-text-sub);">${cur.body}</div>
+            </div>
+          </div>
+
+          <!-- 底部操作栏（左侧附原型态切换，仅用于演示信息/警告/错误三态） -->
+          <div class="px-4 py-3 border-t flex items-center justify-between gap-2"
+               style="background: var(--q-bg); border-color: var(--q-border);">
+            <div class="inline-flex items-center gap-1 text-[11px]">
+              ${[['info','信息'],['warning','警告'],['error','错误']].map(([t, lbl]) => `
+                <button onclick="openMsgBox('${t}')" class="px-2 py-0.5 rounded cursor-pointer transition-colors"
+                        style="background: ${state.msgBox.type===t ? 'var(--q-surface-3)' : 'transparent'}; color: ${state.msgBox.type===t ? 'var(--q-text)' : 'var(--q-text-dim)'};">
+                  ${lbl}
+                </button>
+              `).join('')}
+            </div>
+            <button onclick="closeMsgBox()" class="q-btn ${cur.btnCls} min-w-[76px] px-4">${cur.btnText}</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // ==================== 总渲染入口 ====================
+    function render() {
+      // 同步顶部演示条按钮高亮
+      const syncToggle = (id, active) => {
+        const el = document.getElementById(id);
+        el.style.background = active ? 'var(--primary)' : 'transparent';
+        el.style.color = active ? 'var(--primary-foreground)' : 'var(--muted-foreground)';
+      };
+      syncToggle('cnt0Btn', state.deviceCountMode === 0);
+      syncToggle('cnt1Btn', state.deviceCountMode === 1);
+      syncToggle('cnt3Btn', state.deviceCountMode === 3);
+      syncToggle('cnt6Btn', state.deviceCountMode === 6);
+      syncToggle('cnt50Btn', state.deviceCountMode === 50);
+      const rangeEl = document.getElementById('winHeightRange');
+      const valEl = document.getElementById('winHeightVal');
+      if (rangeEl) rangeEl.value = String(state.windowHeight);
+      if (valEl) valEl.textContent = state.windowHeight + 'px';
+      syncToggle('platMacBtn', state.platform === 'mac');
+      syncToggle('platWinBtn', state.platform === 'win');
+      syncToggle('skinDarkBtn', state.skin === 'dark');
+      syncToggle('skinLightBtn', state.skin === 'light');
+      document.getElementById('mirrorStageLabel').textContent = state.showMirrorStage ? '显示' : '隐藏';
+
+      renderDialog();
+      renderVideoAndTool();
+      renderPresetModal();
+      renderMsgBox();
+    }
+
+    // 点击遮罩关闭弹窗 & 点击外部关闭历史下拉框
+    document.getElementById('presetModalBackdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'presetModalBackdrop') closePresetModal();
+    });
+    document.getElementById('msgBoxBackdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'msgBoxBackdrop') closeMsgBox();
+    });
+    document.addEventListener('click', () => {
+      if (state.openDropdown) {
+        state.openDropdown = null;
+        render();
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>
