@@ -138,7 +138,13 @@ int main(int argc, char *argv[])
     qDebug() << a.applicationName();
 
     //update version
-    QStringList versionList = QCoreApplication::applicationVersion().split(".");
+    QString appVersion = QCoreApplication::applicationVersion().trimmed();
+#ifdef QTSCRCPY_APP_VERSION
+    if (appVersion.isEmpty() || appVersion == QStringLiteral("0.0.0")) {
+        appVersion = QStringLiteral(QTSCRCPY_APP_VERSION);
+    }
+#endif
+    QStringList versionList = appVersion.split(".");
     if (versionList.size() >= 3) {
         QString version = versionList[0] + "." + versionList[1] + "." + versionList[2];
         a.setApplicationVersion(version);

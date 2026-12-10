@@ -1,18 +1,20 @@
 name: Windows
 # 触发规则详解 https://help.github.com/en/actions/reference/workflow-syntax-for-github-actions#on
-on: 
+on:
   push:
     paths:
       - 'QtScrcpy/**'
-      - '!QtScrcpy/res/**'
       - '.github/workflows/windows.yml'
-      - 'ci/win**'
+      - 'ci/generate-version.py'
+      - 'ci/win/**'
   pull_request:
     paths:
       - 'QtScrcpy/**'
-      - '!QtScrcpy/res/**'
       - '.github/workflows/windows.yml'
-      - 'ci/win**'
+      - 'ci/generate-version.py'
+      - 'ci/win/**'
+permissions:
+  contents: write
 jobs:
   build:
     name: Build
@@ -64,7 +66,7 @@ jobs:
           arch: ${{ matrix.qt-arch }}
           cached: ${{ steps.cache-qt.outputs.cache-hit }}
       # 拉取代码
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           submodules: 'true'
@@ -83,8 +85,7 @@ jobs:
       - name: Get the version
         shell: bash
         id: get-version
-        # ${ GITHUB_REF/refs\/tags\// }是linux shell ${}的变量替换语法
-        run: echo ::set-output name=version::${GITHUB_REF##*/}
+        run: echo "version=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_OUTPUT"
       # tag 打包
       - name: Package
         id: package
@@ -97,7 +98,7 @@ jobs:
           cmd.exe /c ci\win\publish_for_win.bat ${{ matrix.msvc-arch }} ..\build\${{ env.publish_name }}
           # 打包zip
           Compress-Archive -Path ci\build\${{ env.publish_name }} ci\build\${{ env.publish_name }}.zip
-          echo "::set-output name=package-name::${{ env.publish_name }}"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "package-name=$env:publish_name"
       # 上传artifacts
       # https://help.github.com/en/actions/configuring-and-managing-workflows/persisting-workflow-data-using-artifacts
       - uses: actions/upload-artifact@v4
@@ -107,7 +108,7 @@ jobs:
       # Upload to release
       - name: Upload Release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: svenstaro/upload-release-action@v1-release
+        uses: svenstaro/upload-release-action@v2
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           file: ci\build\${{ steps.package.outputs.package-name }}.zip

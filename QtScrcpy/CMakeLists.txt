@@ -10,9 +10,26 @@ cmake_minimum_required(VERSION 3.19 FATAL_ERROR)
 
 # QC Custom config
 set(QC_PROJECT_NAME "QtScrcpy")
-# Read version numbers from file
-file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/appversion QC_FILE_VERSION)
-set(QC_PROJECT_VERSION ${QC_FILE_VERSION})
+# Read version numbers from file, with GitHub tag env & git tag fallback
+set(QC_PROJECT_VERSION "0.0.0")
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/appversion")
+    file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/appversion" QC_FILE_VERSION LIMIT_COUNT 1)
+    if(QC_FILE_VERSION)
+        string(STRIP "${QC_FILE_VERSION}" QC_FILE_VERSION)
+        if(QC_FILE_VERSION MATCHES "^v?([0-9]+\\.[0-9]+\\.[0-9]+)")
+            set(QC_PROJECT_VERSION "${CMAKE_MATCH_1}")
+        endif()
+    endif()
+endif()
+if(QC_PROJECT_VERSION STREQUAL "0.0.0")
+    if(DEFINED ENV{GITHUB_REF_TYPE} AND "$ENV{GITHUB_REF_TYPE}" STREQUAL "tag" AND DEFINED ENV{GITHUB_REF_NAME})
+        if("$ENV{GITHUB_REF_NAME}" MATCHES "^v?([0-9]+\\.[0-9]+\\.[0-9]+)")
+            set(QC_PROJECT_VERSION "${CMAKE_MATCH_1}")
+        endif()
+    elseif(DEFINED ENV{GITHUB_REF} AND "$ENV{GITHUB_REF}" MATCHES "^refs/tags/v?([0-9]+\\.[0-9]+\\.[0-9]+)")
+        set(QC_PROJECT_VERSION "${CMAKE_MATCH_1}")
+    endif()
+endif()
 if(QC_PROJECT_VERSION STREQUAL "0.0.0")
     find_package(Git QUIET)
     if(GIT_FOUND)
@@ -33,6 +50,7 @@ endif()
 # Project declare
 project(${QC_PROJECT_NAME} VERSION ${QC_PROJECT_VERSION} LANGUAGES CXX)
 message(STATUS "[${PROJECT_NAME}] Project ${PROJECT_NAME} ${PROJECT_VERSION}")
+add_compile_definitions(QTSCRCPY_APP_VERSION="${PROJECT_VERSION}")
 
 # QC define
 

@@ -77,8 +77,8 @@ xcopy %config_path% %publish_path%config\ /E /Y
 :: 添加qt依赖包
 windeployqt %publish_path%\QtScrcpy.exe
 
-:: 删除多余qt依赖包
-rmdir /s/q %publish_path%\iconengines
+:: 删除多余qt依赖包（保留 iconengines 以支持 QSS 中的 SVG 图标）
+::rmdir /s/q %publish_path%\iconengines
 rmdir /s/q %publish_path%\translations
 
 :: 截图功能需要qjpeg.dll
