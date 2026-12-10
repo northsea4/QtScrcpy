@@ -936,7 +936,7 @@ void Dialog::initUI()
     m_startConfigTopScroll = new QScrollArea(m_adbSplitter);
     m_startConfigTopScroll->setWidgetResizable(true);
     m_startConfigTopScroll->setFrameShape(QFrame::NoFrame);
-    m_startConfigTopScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_startConfigTopScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     m_startConfigTopScroll->setMinimumHeight(100);
     m_startConfigTopScroll->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 
@@ -1067,7 +1067,7 @@ void Dialog::initUI()
 
     auto *checksGrid = new QGridLayout();
     checksGrid->setContentsMargins(0, 2, 0, 0);
-    checksGrid->setHorizontalSpacing(6);
+    checksGrid->setHorizontalSpacing(5);
     checksGrid->setVerticalSpacing(5);
 
     QCheckBox *checkCards[10] = {
@@ -1100,7 +1100,7 @@ void Dialog::initUI()
     // 下半区：ADB 命令与日志卡片
     m_adbCard = new QFrame(m_adbSplitter);
     m_adbCard->setProperty("card", true);
-    m_adbCard->setMinimumHeight(34);
+    m_adbCard->setMinimumHeight(110);
     m_adbCard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     auto *adbCardLayout = new QVBoxLayout(m_adbCard);
     adbCardLayout->setContentsMargins(0, 0, 0, 0);
@@ -1271,7 +1271,6 @@ void Dialog::initAdvancedDisplayUi()
     m_startAppBox->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_refreshAppsBtn = new QPushButton(tr("refresh"), startAppWidget);
     m_refreshAppsBtn->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-    m_refreshAppsBtn->setFixedWidth(m_refreshAppsBtn->sizeHint().width());
     startAppLayout->addWidget(m_startAppBox);
     startAppLayout->addWidget(m_refreshAppsBtn);
     layout->addRow(tr("Start app"), startAppWidget);
@@ -1314,8 +1313,17 @@ void Dialog::initAdvancedConfigUi(QWidget *parent)
     m_configThemeBox->setToolTip(tr("Takes effect immediately."));
     connect(m_configThemeBox, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
         const QString theme = m_configThemeBox->itemData(index).toString();
+        if (!Config::getInstance().setTheme(theme)) {
+            StyledMessageBox::warning(this, tr("Save failed"), tr("Unable to save config.ini."));
+            const int curIdx = m_configThemeBox->findData(ThemeManager::instance().themeName());
+            if (curIdx >= 0) {
+                m_configThemeBox->blockSignals(true);
+                m_configThemeBox->setCurrentIndex(curIdx);
+                m_configThemeBox->blockSignals(false);
+            }
+            return;
+        }
         ThemeManager::instance().applyTheme(theme);
-        Config::getInstance().setTheme(theme);
     });
     layout->addRow(tr("Theme"), m_configThemeBox);
 
@@ -1708,7 +1716,8 @@ void Dialog::closeEvent(QCloseEvent *event)
 
 void Dialog::on_updateDevice_clicked()
 {
-    if (sender() == ui->updateDevice) {
+    const QObject *src = sender();
+    if (src == ui->updateDevice || src == m_deviceHeaderRefreshBtn || src == m_deviceListPanel) {
         m_mdnsFailedEndpoints.clear();
         m_mdnsManualDisconnected.clear();
     }
@@ -3246,16 +3255,10 @@ void Dialog::toggleAdbCollapsed()
         const int headerH = m_adbHeaderWidget->height() + 2;
         m_adbCard->setMinimumHeight(headerH);
         m_adbCard->setMaximumHeight(headerH);
-        if (QSplitterHandle *h = m_adbSplitter->handle(1)) {
-            h->setEnabled(false);
-        }
     } else {
         m_adbCard->setMinimumHeight(110);
         m_adbCard->setMaximumHeight(QWIDGETSIZE_MAX);
         m_adbBodyWidget->show();
-        if (QSplitterHandle *h = m_adbSplitter->handle(1)) {
-            h->setEnabled(true);
-        }
         if (m_savedSplitterSizes.size() == 2 && m_savedSplitterSizes[1] >= 110) {
             m_adbSplitter->setSizes(m_savedSplitterSizes);
         } else {

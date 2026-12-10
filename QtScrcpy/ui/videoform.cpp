@@ -19,7 +19,6 @@
 #endif
 
 #include "config.h"
-#include "iconhelper.h"
 #include "qyuvopenglwidget.h"
 #include "styledmessagebox.h"
 #include "toolform.h"

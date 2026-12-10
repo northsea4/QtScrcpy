@@ -95,7 +95,6 @@ rm -rf $publish_path/QtScrcpy.app/Contents/PlugIns/bearer
 
 # Frameworks
 rm -rf $publish_path/QtScrcpy.app/Contents/Frameworks/QtVirtualKeyboard.framework
-rm -rf $publish_path/Contents/Frameworks/QtSvg.framework
 
 # qml
 rm -rf $publish_path/QtScrcpy.app/Contents/Frameworks/QtQml.framework

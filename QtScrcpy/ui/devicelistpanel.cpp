@@ -17,7 +17,8 @@
 
 namespace {
 
-const int kMinViewportHeight = 160;
+const int kMinPanelHeight = 160;
+const int kMinStackHeight = 96;
 const int kFilterDebounceMs = 40;
 const int kShowHysteresisPx = 4;
 const int kHideHysteresisPx = 8;
@@ -44,6 +45,7 @@ DeviceListPanel::DeviceListPanel(QWidget *parent)
     , m_filterDebounceTimer(new QTimer(this))
 {
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    setMinimumHeight(kMinPanelHeight);
 
     m_filterDebounceTimer->setSingleShot(true);
     m_filterDebounceTimer->setInterval(kFilterDebounceMs);
@@ -106,7 +108,7 @@ void DeviceListPanel::setupUi()
 
     // Main stack: Page 0 = empty, Page 1 = list, Page 2 = no filter match
     m_stack = new QStackedWidget(this);
-    m_stack->setMinimumHeight(kMinViewportHeight);
+    m_stack->setMinimumHeight(kMinStackHeight);
     m_stack->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
     // Page 0: Empty state (0 devices)
@@ -226,14 +228,9 @@ void DeviceListPanel::setDevices(const QList<DeviceEntry> &devices)
         updateChipStates();
     }
 
-    const QString prevSelected = m_selectedSerial;
     applyFilterAndPopulate();
     emitCounts();
     scheduleFilterVisibilityCheck();
-
-    if (m_selectedSerial != prevSelected) {
-        emit currentDeviceChanged(m_selectedSerial);
-    }
 }
 
 void DeviceListPanel::setDeviceMirrorState(const QString &serial, bool mirroring, int fps)
@@ -424,6 +421,7 @@ bool DeviceListPanel::matchesFilter(const DeviceEntry &entry, const QString &que
 
 void DeviceListPanel::applyFilterAndPopulate()
 {
+    const QString prevSelected = m_selectedSerial;
     m_updatingList = true;
     const int savedScrollPos = (m_listWidget && m_listWidget->verticalScrollBar())
         ? m_listWidget->verticalScrollBar()->value()
@@ -434,6 +432,9 @@ void DeviceListPanel::applyFilterAndPopulate()
         m_selectedSerial.clear();
         m_stack->setCurrentIndex(0);
         m_updatingList = false;
+        if (m_selectedSerial != prevSelected) {
+            emit currentDeviceChanged(m_selectedSerial);
+        }
         return;
     }
 
@@ -446,8 +447,23 @@ void DeviceListPanel::applyFilterAndPopulate()
     }
 
     if (filtered.isEmpty()) {
+        if (!m_selectedSerial.isEmpty()) {
+            bool stillOnline = false;
+            for (int i = 0; i < m_devices.size(); ++i) {
+                if (m_devices.at(i).serial == m_selectedSerial) {
+                    stillOnline = true;
+                    break;
+                }
+            }
+            if (!stillOnline) {
+                m_selectedSerial.clear();
+            }
+        }
         m_stack->setCurrentIndex(2);
         m_updatingList = false;
+        if (m_selectedSerial != prevSelected) {
+            emit currentDeviceChanged(m_selectedSerial);
+        }
         return;
     }
 
@@ -492,6 +508,9 @@ void DeviceListPanel::applyFilterAndPopulate()
             qMin(savedScrollPos, m_listWidget->verticalScrollBar()->maximum()));
     }
     m_updatingList = false;
+    if (m_selectedSerial != prevSelected) {
+        emit currentDeviceChanged(m_selectedSerial);
+    }
 }
 
 void DeviceListPanel::updateFooterItemText()

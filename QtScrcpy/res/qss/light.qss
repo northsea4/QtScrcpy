@@ -534,8 +534,8 @@ QCheckBox[checkCard="true"] {
     background-color: #f6f8fb;
     border: 1px solid #dde3ec;
     border-radius: 6px;
-    padding: 5px 8px;
-    spacing: 7px;
+    padding: 4px 6px;
+    spacing: 5px;
     color: #151b26;
 }
 
