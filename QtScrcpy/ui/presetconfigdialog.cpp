@@ -1,34 +1,53 @@
 #include "presetconfigdialog.h"
 
 #include <QComboBox>
-#include <QDialogButtonBox>
-#include <QGridLayout>
-#include <QGroupBox>
+#include <QFrame>
+#include <QHBoxLayout>
 #include <QLabel>
+#include <QPushButton>
+#include <QShowEvent>
 #include <QVBoxLayout>
+
+#include "thememanager.h"
+#include "windowchrome.h"
 
 PresetConfigDialog::PresetConfigDialog(const EncoderPreset &preset, QWidget *parent)
     : QDialog(parent)
     , m_preset(preset)
+    , m_levelBox(nullptr)
 {
     setWindowTitle(preset.displayName + QStringLiteral(" ") + tr("Settings"));
-    setMinimumWidth(420);
+    setWindowFlag(Qt::WindowContextHelpButtonHint, false);
+    setMinimumWidth(440);
 
     auto *mainLayout = new QVBoxLayout(this);
+    mainLayout->setContentsMargins(16, 16, 16, 16);
+    mainLayout->setSpacing(12);
 
-    // Warning label
-    auto *warningLabel = new QLabel(this);
+    // Warning banner
+    auto *warningLabel = new QLabel(preset.warning, this);
     warningLabel->setWordWrap(true);
-    warningLabel->setStyleSheet(QStringLiteral("color:#e67e22; font-weight:bold; padding:8px;"));
-    warningLabel->setText(preset.warning);
+    warningLabel->setProperty("bannerTone", QStringLiteral("warning"));
     mainLayout->addWidget(warningLabel);
 
-    // --- Encoder level group ---
-    auto *levelGroup = new QGroupBox(tr("Encoding Optimization Level"), this);
-    auto *levelLayout = new QGridLayout(levelGroup);
+    // --- Encoder level card ---
+    auto *levelCard = new QFrame(this);
+    levelCard->setProperty("card", true);
+    auto *cardLayout = new QVBoxLayout(levelCard);
+    cardLayout->setContentsMargins(14, 12, 14, 12);
+    cardLayout->setSpacing(10);
 
-    auto *levelLabel = new QLabel(tr("Profile:"), this);
-    m_levelBox = new QComboBox(this);
+    auto *cardTitle = new QLabel(tr("Encoding Optimization Level"), levelCard);
+    cardTitle->setProperty("sectionTitle", true);
+    cardLayout->addWidget(cardTitle);
+
+    auto *profileRow = new QHBoxLayout();
+    profileRow->setContentsMargins(0, 0, 0, 0);
+    profileRow->setSpacing(10);
+
+    auto *levelLabel = new QLabel(tr("Profile:"), levelCard);
+    levelLabel->setProperty("textTone", QStringLiteral("sub"));
+    m_levelBox = new QComboBox(levelCard);
 
     for (int i = 0; i < preset.levelCount(); ++i) {
         const EncoderPresetLevel &level = preset.levels.at(i);
@@ -37,9 +56,22 @@ PresetConfigDialog::PresetConfigDialog(const EncoderPreset &preset, QWidget *par
     }
     m_levelBox->setCurrentIndex(m_selectedLevel);
 
-    auto *levelDesc = new QLabel(this);
+    profileRow->addWidget(levelLabel);
+    profileRow->addWidget(m_levelBox, 1);
+    cardLayout->addLayout(profileRow);
+
+    auto *descBox = new QFrame(levelCard);
+    descBox->setProperty("cardSurface", QStringLiteral("secondary"));
+    auto *descLayout = new QVBoxLayout(descBox);
+    descLayout->setContentsMargins(10, 8, 10, 8);
+    descLayout->setSpacing(0);
+
+    auto *levelDesc = new QLabel(descBox);
     levelDesc->setWordWrap(true);
-    levelDesc->setStyleSheet(QStringLiteral("color:#888;"));
+    levelDesc->setProperty("textTone", QStringLiteral("sub"));
+    descLayout->addWidget(levelDesc);
+    cardLayout->addWidget(descBox);
+
     auto updateLevelDesc = [this, levelDesc](int idx) {
         if (idx >= 0 && idx < m_preset.levelCount()) {
             levelDesc->setText(m_preset.levels.at(idx).description);
@@ -54,15 +86,37 @@ PresetConfigDialog::PresetConfigDialog(const EncoderPreset &preset, QWidget *par
         emit levelChanged(idx);
     });
 
-    levelLayout->addWidget(levelLabel, 0, 0);
-    levelLayout->addWidget(m_levelBox, 0, 1);
-    levelLayout->addWidget(levelDesc, 1, 0, 1, 2);
-    mainLayout->addWidget(levelGroup);
+    mainLayout->addWidget(levelCard);
 
     // --- Close button ---
-    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Close, this);
-    connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::close);
-    mainLayout->addWidget(buttonBox);
+    auto *footerLayout = new QHBoxLayout();
+    footerLayout->setContentsMargins(0, 2, 0, 0);
+    footerLayout->setSpacing(8);
+    footerLayout->addStretch(1);
+
+    auto *closeBtn = new QPushButton(tr("Close"), this);
+    closeBtn->setProperty("btnRole", QStringLiteral("primary"));
+    closeBtn->setMinimumWidth(88);
+    closeBtn->setMinimumHeight(28);
+    closeBtn->setDefault(true);
+    connect(closeBtn, &QPushButton::clicked, this, &QDialog::close);
+    footerLayout->addWidget(closeBtn);
+    mainLayout->addLayout(footerLayout);
+
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this](ThemeMode) {
+        if (m_chromeApplied) {
+            WindowChrome::updateTheme(this, ThemeManager::instance().isDark());
+        }
+    });
+}
+
+void PresetConfigDialog::showEvent(QShowEvent *event)
+{
+    QDialog::showEvent(event);
+    if (!m_chromeApplied) {
+        m_chromeApplied = true;
+        WindowChrome::applyWindowChrome(this, ThemeManager::instance().isDark(), false);
+    }
 }
 
 void PresetConfigDialog::setLevel(int level)

@@ -191,6 +191,12 @@ set(QC_UI_SOURCES
     ui/thememanager.cpp
     ui/styledmessagebox.h
     ui/styledmessagebox.cpp
+    ui/devicelistdelegate.h
+    ui/devicelistdelegate.cpp
+    ui/devicelistpanel.h
+    ui/devicelistpanel.cpp
+    ui/adbsplitter.h
+    ui/adbsplitter.cpp
     render/qyuvopenglwidget.h
     render/qyuvopenglwidget.cpp
 )

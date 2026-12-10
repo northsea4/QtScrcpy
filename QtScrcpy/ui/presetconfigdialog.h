@@ -6,6 +6,7 @@
 #include "encoderpreset.h"
 
 class QComboBox;
+class QShowEvent;
 
 // Generic dialog for configuring a single EncoderPreset. It renders the
 // preset's warning and optimization tiers, so any registered preset can be
@@ -24,10 +25,14 @@ public:
 signals:
     void levelChanged(int level);
 
+protected:
+    void showEvent(QShowEvent *event) override;
+
 private:
     const EncoderPreset &m_preset;
     QComboBox *m_levelBox;
     int m_selectedLevel = 0;
+    bool m_chromeApplied = false;
 };
 
 #endif // PRESETCONFIGDIALOG_H

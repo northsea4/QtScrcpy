@@ -3,7 +3,7 @@
 #include <QMouseEvent>
 #include <QShowEvent>
 
-#include "iconhelper.h"
+#include "thememanager.h"
 #include "toolform.h"
 #include "ui_toolform.h"
 #include "videoform.h"
@@ -13,11 +13,13 @@ ToolForm::ToolForm(QWidget *adsorbWidget, AdsorbPositions adsorbPos) : MagneticW
 {
     ui->setupUi(this);
     setWindowFlags(windowFlags() | Qt::FramelessWindowHint);
-    //setWindowFlags(windowFlags() & ~Qt::WindowMinMaxButtonsHint);
-
-    updateGroupControl();
+    setAttribute(Qt::WA_TranslucentBackground, true);
 
     initStyle();
+    updateGroupControl();
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this](ThemeMode) {
+        refreshTheme();
+    });
 }
 
 ToolForm::~ToolForm()
@@ -56,43 +58,120 @@ void ToolForm::updateCameraMode()
     ui->homeBtn->setVisible(!camera);
     ui->returnBtn->setVisible(!camera);
     ui->clipboardBtn->setVisible(!camera);
+    ui->dividerMid->setVisible(!camera);
+    ui->dividerBottom->setVisible(!camera);
     ui->cameraTorchBtn->setVisible(camera);
     ui->cameraZoomOutBtn->setVisible(camera);
     ui->cameraZoomInBtn->setVisible(camera);
+
+    adjustSize();
 }
 
 void ToolForm::initStyle()
 {
-    IconHelper::Instance()->SetIcon(ui->fullScreenBtn, QChar(0xf0b2), 15);
-    IconHelper::Instance()->SetIcon(ui->menuBtn, QChar(0xf096), 15);
-    IconHelper::Instance()->SetIcon(ui->homeBtn, QChar(0xf1db), 15);
-    //IconHelper::Instance()->SetIcon(ui->returnBtn, QChar(0xf104), 15);
-    IconHelper::Instance()->SetIcon(ui->returnBtn, QChar(0xf053), 15);
-    IconHelper::Instance()->SetIcon(ui->appSwitchBtn, QChar(0xf24d), 15);
-    IconHelper::Instance()->SetIcon(ui->volumeUpBtn, QChar(0xf028), 15);
-    IconHelper::Instance()->SetIcon(ui->volumeDownBtn, QChar(0xf027), 15);
-    IconHelper::Instance()->SetIcon(ui->openScreenBtn, QChar(0xf06e), 15);
-    IconHelper::Instance()->SetIcon(ui->closeScreenBtn, QChar(0xf070), 15);
-    IconHelper::Instance()->SetIcon(ui->powerBtn, QChar(0xf011), 15);
-    IconHelper::Instance()->SetIcon(ui->expandNotifyBtn, QChar(0xf103), 15);
-    IconHelper::Instance()->SetIcon(ui->expandSettingsBtn, QChar(0xf013), 15);
-    IconHelper::Instance()->SetIcon(ui->rotateBtn, QChar(0xf021), 15);
-    IconHelper::Instance()->SetIcon(ui->screenShotBtn, QChar(0xf0c4), 15);
-    IconHelper::Instance()->SetIcon(ui->touchBtn, QChar(0xf111), 15);
-    IconHelper::Instance()->SetIcon(ui->groupControlBtn, QChar(0xf0c0), 15);
-    IconHelper::Instance()->SetIcon(ui->clipboardBtn, QChar(0xf0c5), 15);
-    IconHelper::Instance()->SetIcon(ui->cameraTorchBtn, QChar(0xf0eb), 15);
-    IconHelper::Instance()->SetIcon(ui->cameraZoomOutBtn, QChar(0xf010), 15);
-    IconHelper::Instance()->SetIcon(ui->cameraZoomInBtn, QChar(0xf00e), 15);
+    ui->toolCardFrame->setProperty("card", true);
+    ui->dragGrip->setProperty("cardSurface", QStringLiteral("secondary"));
+    ui->dividerTop->setProperty("divider", true);
+    ui->dividerMid->setProperty("divider", true);
+    ui->dividerBottom->setProperty("divider", true);
+
+    QPushButton *const buttons[] = {
+        ui->groupControlBtn,
+        ui->fullScreenBtn,
+        ui->expandNotifyBtn,
+        ui->expandSettingsBtn,
+        ui->rotateBtn,
+        ui->touchBtn,
+        ui->openScreenBtn,
+        ui->closeScreenBtn,
+        ui->powerBtn,
+        ui->volumeUpBtn,
+        ui->volumeDownBtn,
+        ui->screenShotBtn,
+        ui->clipboardBtn,
+        ui->appSwitchBtn,
+        ui->menuBtn,
+        ui->homeBtn,
+        ui->returnBtn,
+        ui->cameraTorchBtn,
+        ui->cameraZoomOutBtn,
+        ui->cameraZoomInBtn
+    };
+    for (QPushButton *btn : buttons) {
+        btn->setProperty("btnRole", QStringLiteral("tool"));
+        btn->setFixedSize(28, 28);
+        btn->setIconSize(QSize(16, 16));
+        btn->setCursor(Qt::PointingHandCursor);
+        btn->setFocusPolicy(Qt::NoFocus);
+    }
+
+    refreshTheme();
+    adjustSize();
+}
+
+void ToolForm::refreshTheme()
+{
+    const ThemeManager &tm = ThemeManager::instance();
+    const ThemeTokens &t = tm.tokens();
+    const int iconPx = 16;
+
+    ui->fullScreenBtn->setIcon(tm.icon(QStringLiteral("fullscreen"), t.text, iconPx));
+    ui->expandNotifyBtn->setIcon(tm.icon(QStringLiteral("notify"), t.text, iconPx));
+    ui->expandSettingsBtn->setIcon(tm.icon(QStringLiteral("settings"), t.text, iconPx));
+    ui->rotateBtn->setIcon(tm.icon(QStringLiteral("rotate"), t.text, iconPx));
+    ui->openScreenBtn->setIcon(tm.icon(QStringLiteral("screen-on"), t.text, iconPx));
+    ui->closeScreenBtn->setIcon(tm.icon(QStringLiteral("screen-off"), t.text, iconPx));
+    ui->powerBtn->setIcon(tm.icon(QStringLiteral("power"), t.danger, iconPx));
+    ui->volumeUpBtn->setIcon(tm.icon(QStringLiteral("volume-up"), t.text, iconPx));
+    ui->volumeDownBtn->setIcon(tm.icon(QStringLiteral("volume-down"), t.text, iconPx));
+    ui->screenShotBtn->setIcon(tm.icon(QStringLiteral("screenshot"), t.text, iconPx));
+    ui->clipboardBtn->setIcon(tm.icon(QStringLiteral("clipboard"), t.text, iconPx));
+    ui->appSwitchBtn->setIcon(tm.icon(QStringLiteral("apps"), t.text, iconPx));
+    ui->menuBtn->setIcon(tm.icon(QStringLiteral("menu"), t.text, iconPx));
+    ui->homeBtn->setIcon(tm.icon(QStringLiteral("home"), t.text, iconPx));
+    ui->returnBtn->setIcon(tm.icon(QStringLiteral("back"), t.text, iconPx));
+    ui->cameraZoomOutBtn->setIcon(tm.icon(QStringLiteral("zoom-out"), t.text, iconPx));
+    ui->cameraZoomInBtn->setIcon(tm.icon(QStringLiteral("zoom-in"), t.text, iconPx));
+
+    ui->groupControlBtn->setProperty("active", m_isHost);
+    ui->groupControlBtn->setIcon(tm.icon(QStringLiteral("group-control"), m_isHost ? t.danger : t.success, iconPx));
+    ThemeManager::repolish(ui->groupControlBtn);
+
+    updateTouchState();
+    updateCameraTorchState();
+
+    ThemeManager::repolish(ui->toolCardFrame);
+    ThemeManager::repolish(ui->dragGrip);
+    ThemeManager::repolish(ui->dividerTop);
+    ThemeManager::repolish(ui->dividerMid);
+    ThemeManager::repolish(ui->dividerBottom);
+}
+
+void ToolForm::updateTouchState()
+{
+    const ThemeManager &tm = ThemeManager::instance();
+    const ThemeTokens &t = tm.tokens();
+    ui->touchBtn->setProperty("active", m_showTouch);
+    ui->touchBtn->setIcon(tm.icon(QStringLiteral("touch"), m_showTouch ? t.primary : t.text, 16));
+    ThemeManager::repolish(ui->touchBtn);
+}
+
+void ToolForm::updateCameraTorchState()
+{
+    const ThemeManager &tm = ThemeManager::instance();
+    const ThemeTokens &t = tm.tokens();
+    ui->cameraTorchBtn->setProperty("active", m_cameraTorch);
+    ui->cameraTorchBtn->setIcon(tm.icon(QStringLiteral("torch"), m_cameraTorch ? t.warning : t.text, 16));
+    ThemeManager::repolish(ui->cameraTorchBtn);
 }
 
 void ToolForm::updateGroupControl()
 {
-    if (m_isHost) {
-        ui->groupControlBtn->setStyleSheet("color: red");
-    } else {
-        ui->groupControlBtn->setStyleSheet("color: green");
-    }
+    const ThemeManager &tm = ThemeManager::instance();
+    const ThemeTokens &t = tm.tokens();
+    ui->groupControlBtn->setProperty("active", m_isHost);
+    ui->groupControlBtn->setIcon(tm.icon(QStringLiteral("group-control"), m_isHost ? t.danger : t.success, 16));
+    ThemeManager::repolish(ui->groupControlBtn);
 
     GroupController::instance().updateDeviceState(m_serial);
 }
@@ -263,6 +342,7 @@ void ToolForm::on_touchBtn_clicked()
 
     m_showTouch = !m_showTouch;
     device->showTouch(m_showTouch);
+    updateTouchState();
 }
 
 void ToolForm::on_cameraTorchBtn_clicked()
@@ -273,7 +353,7 @@ void ToolForm::on_cameraTorchBtn_clicked()
     }
     m_cameraTorch = !m_cameraTorch;
     device->setCameraTorch(m_cameraTorch);
-    ui->cameraTorchBtn->setStyleSheet(m_cameraTorch ? "color: #f0c419" : "");
+    updateCameraTorchState();
 }
 
 void ToolForm::on_cameraZoomOutBtn_clicked()

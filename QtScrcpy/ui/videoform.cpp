@@ -21,6 +21,7 @@
 #include "config.h"
 #include "iconhelper.h"
 #include "qyuvopenglwidget.h"
+#include "styledmessagebox.h"
 #include "toolform.h"
 #include "mousetap/mousetap.h"
 #include "ui_videoform.h"
@@ -48,6 +49,8 @@ VideoForm::VideoForm(bool framelessWindow, bool skin, bool showToolbar, int deco
     this->show_toolbar = showToolbar;
     if (m_skin) {
         updateStyleSheet(vertical);
+    } else {
+        setStyleSheet(QStringLiteral("#videoForm { background-color: #0b0d12; }"));
     }
     if (framelessWindow) {
         setWindowFlags(windowFlags() | Qt::FramelessWindowHint);
@@ -134,13 +137,20 @@ void VideoForm::initUI()
     ui->keepRatioWidget->setWidthHeightRatio(m_widthHeightRatio);
 
     QFont ft;
-    ft.setPointSize(15);
-    ft.setWeight(QFont::Light);
+    ft.setPointSize(11);
     ft.setBold(true);
     m_fpsLabel->setFont(ft);
-    m_fpsLabel->move(5, 15);
-    m_fpsLabel->setMinimumWidth(100);
-    m_fpsLabel->setStyleSheet(R"(QLabel {color: #00FF00;})");
+    m_fpsLabel->move(10, 10);
+    m_fpsLabel->setAlignment(Qt::AlignCenter);
+    m_fpsLabel->setMinimumWidth(72);
+    m_fpsLabel->setStyleSheet(QStringLiteral(
+        "QLabel {"
+        "  background-color: rgba(15, 18, 24, 175);"
+        "  color: #4ade80;"
+        "  border: 1px solid rgba(255, 255, 255, 28);"
+        "  border-radius: 6px;"
+        "  padding: 2px 8px;"
+        "}"));
 
     setMouseTracking(true);
     if (m_videoWidget) {
@@ -697,7 +707,8 @@ void VideoForm::updateFPS(quint32 fps)
     if (!m_fpsLabel) {
         return;
     }
-    m_fpsLabel->setText(QString("FPS:%1").arg(fps));
+    m_fpsLabel->setText(QString("FPS: %1").arg(fps));
+    m_fpsLabel->adjustSize();
 }
 
 void VideoForm::grabCursor(bool grab)
@@ -1058,7 +1069,7 @@ void VideoForm::dropEvent(QDropEvent *event)
         QFileInfo fileInfo(file);
 
         if (!fileInfo.exists()) {
-            QMessageBox::warning(this, "QtScrcpy", tr("file does not exist"), QMessageBox::Ok);
+            StyledMessageBox::warning(this, QStringLiteral("QtScrcpy"), tr("file does not exist"), QMessageBox::Ok);
             continue;
         }
 

@@ -56,8 +56,11 @@ private slots:
 
 private:
     void initStyle();
+    void refreshTheme();
     void updateGroupControl();
     void updateCameraMode();
+    void updateTouchState();
+    void updateCameraTorchState();
 
 private:
     Ui::ToolForm *ui;

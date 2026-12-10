@@ -150,7 +150,7 @@ void ThemeManager::applyTheme(ThemeMode mode)
         const QWidgetList topLevels = QApplication::topLevelWidgets();
         for (int i = 0; i < topLevels.size(); ++i) {
             QWidget *w = topLevels.at(i);
-            if (w && w->isWindow()) {
+            if (w && w->isWindow() && w->testAttribute(Qt::WA_WState_Created)) {
                 WindowChrome::updateTheme(w, dark);
             }
         }
