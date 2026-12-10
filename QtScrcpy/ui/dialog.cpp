@@ -654,8 +654,9 @@ void Dialog::initUI()
     statusPillLayout->addWidget(m_topStatusBadge, 0, Qt::AlignVCenter);
 
     m_simpleModeBtn = new QPushButton(tr("Simple Mode"), m_topTitleBar);
+    m_simpleModeBtn->setProperty("topBarBtn", true);
     m_simpleModeBtn->setCursor(Qt::PointingHandCursor);
-    m_simpleModeBtn->setFixedHeight(26);
+    m_simpleModeBtn->setFixedHeight(22);
     connect(m_simpleModeBtn, &QPushButton::clicked, this, [this]() {
         ui->useSingleModeCheck->setChecked(!ui->useSingleModeCheck->isChecked());
         on_useSingleModeCheck_clicked();

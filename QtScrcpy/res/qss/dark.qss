@@ -202,6 +202,14 @@ QToolButton[compact="true"] {
     max-height: 20px;
 }
 
+QPushButton[topBarBtn="true"],
+QToolButton[topBarBtn="true"] {
+    padding: 1px 8px;
+    min-height: 18px;
+    max-height: 18px;
+    border-radius: 6px;
+}
+
 QPushButton:hover,
 QToolButton:hover {
     background-color: #29303b;
