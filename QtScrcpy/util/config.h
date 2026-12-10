@@ -66,6 +66,8 @@ public:
     QString getLogLevel();
     QString getCodecOptions();
     QString getCodecName();
+    QString getTheme();
+    bool setTheme(const QString &theme);
     QString getConfigDirectory();
     bool updateCommonConfig(const QMap<QString, QVariant> &values);
     QStringList getConnectedGroups();

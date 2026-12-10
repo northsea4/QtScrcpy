@@ -50,6 +50,9 @@
 #define COMMON_CODEC_NAME_KEY "CodecName"
 #define COMMON_CODEC_NAME_DEF ""
 
+#define COMMON_THEME_KEY "Theme"
+#define COMMON_THEME_DEF "dark"
+
 // user config
 #define COMMON_RECORD_KEY "RecordPath"
 #define COMMON_RECORD_DEF ""
@@ -150,6 +153,10 @@ Config::Config(QObject *parent) : QObject(parent)
     m_settings->setIniCodec("UTF-8");
     m_userData->setIniCodec("UTF-8");
 #endif
+    if (m_settings->status() != QSettings::NoError) {
+        qWarning() << "Failed to parse configuration file:" << m_settings->fileName()
+                   << "status:" << m_settings->status();
+    }
 
     qDebug()<<m_userData->childGroups();
 }
@@ -211,6 +218,7 @@ void Config::initializeConfig()
             defaults.setValue(COMMON_CODEC_OPTIONS_KEY, COMMON_CODEC_OPTIONS_DEF);
             defaults.setValue(COMMON_CODEC_NAME_KEY, COMMON_CODEC_NAME_DEF);
             defaults.setValue(COMMON_LOG_LEVEL_KEY, COMMON_LOG_LEVEL_DEF);
+            defaults.setValue(COMMON_THEME_KEY, COMMON_THEME_DEF);
             defaults.endGroup();
             defaults.sync();
             if (defaults.status() != QSettings::NoError) {
@@ -464,6 +472,30 @@ QString Config::getCodecName()
     return codecName;
 }
 
+QString Config::getTheme()
+{
+    QString theme = QStringLiteral(COMMON_THEME_DEF);
+    if (m_settings && m_settings->status() == QSettings::NoError) {
+        m_settings->beginGroup(GROUP_COMMON);
+        theme = m_settings->value(COMMON_THEME_KEY, QStringLiteral(COMMON_THEME_DEF)).toString().trimmed();
+        m_settings->endGroup();
+    }
+    if (theme.compare(QStringLiteral("light"), Qt::CaseInsensitive) == 0) {
+        return QStringLiteral("light");
+    }
+    return QStringLiteral("dark");
+}
+
+bool Config::setTheme(const QString &theme)
+{
+    const QString normalized = (theme.compare(QStringLiteral("light"), Qt::CaseInsensitive) == 0)
+        ? QStringLiteral("light")
+        : QStringLiteral("dark");
+    QMap<QString, QVariant> values;
+    values.insert(QStringLiteral(COMMON_THEME_KEY), normalized);
+    return updateCommonConfig(values);
+}
+
 QString Config::getConfigDirectory()
 {
     return getConfigPath();
@@ -471,6 +503,30 @@ QString Config::getConfigDirectory()
 
 bool Config::updateCommonConfig(const QMap<QString, QVariant> &values)
 {
+    if (!m_settings) {
+        return false;
+    }
+
+    // P0 guardrail: never silently overwrite an existing config.ini that failed to read or parse.
+    if (m_settings->status() != QSettings::NoError) {
+        qWarning() << "Refusing to overwrite config.ini due to existing QSettings error:"
+                   << m_settings->status();
+        return false;
+    }
+
+    const QString fileName = m_settings->fileName();
+    if (QFileInfo::exists(fileName)) {
+        QSettings probe(fileName, QSettings::IniFormat);
+#if (QT_VERSION < QT_VERSION_CHECK(6, 0, 0))
+        probe.setIniCodec("UTF-8");
+#endif
+        if (probe.status() != QSettings::NoError) {
+            qWarning() << "Refusing to overwrite unreadable/malformed config.ini:" << fileName
+                       << "status:" << probe.status();
+            return false;
+        }
+    }
+
     m_settings->beginGroup(GROUP_COMMON);
     for (auto it = values.cbegin(); it != values.cend(); ++it) {
         m_settings->setValue(it.key(), it.value());

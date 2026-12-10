@@ -111,7 +111,7 @@ set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
-set(qt_required_components Widgets Network Multimedia)
+set(qt_required_components Widgets Network Multimedia Svg)
 
 if (QT_DESIRED_VERSION MATCHES 6)
     # list(APPEND qt_required_components Core5Compat)
@@ -129,6 +129,7 @@ set(LINK_LIBS
     Qt${QT_DESIRED_VERSION}::Widgets
     Qt${QT_DESIRED_VERSION}::Network
     Qt${QT_DESIRED_VERSION}::Multimedia
+    Qt${QT_DESIRED_VERSION}::Svg
 )
 
 if (QT_DESIRED_VERSION MATCHES 6)
@@ -186,6 +187,10 @@ set(QC_UI_SOURCES
     ui/encoderpreset.cpp
     ui/presetconfigdialog.h
     ui/presetconfigdialog.cpp
+    ui/thememanager.h
+    ui/thememanager.cpp
+    ui/styledmessagebox.h
+    ui/styledmessagebox.cpp
     render/qyuvopenglwidget.h
     render/qyuvopenglwidget.cpp
 )
@@ -202,6 +207,7 @@ source_group(groupcontroller FILES ${QC_GROUP_CONTROLLER})
 set(QC_UTIL_SOURCES
     util/config.h
     util/config.cpp
+    util/windowchrome.h
     util/mousetap/mousetap.h
     util/mousetap/mousetap.cpp
     util/singleinstance.h
@@ -213,12 +219,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
         util/mousetap/winmousetap.cpp
         util/winutils.h
         util/winutils.cpp
+        util/windowchrome_win.cpp
     )
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(QC_UTIL_SOURCES ${QC_UTIL_SOURCES} 
         util/mousetap/xmousetap.h
         util/mousetap/xmousetap.cpp
+        util/windowchrome_stub.cpp
     )
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
@@ -227,6 +235,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
         util/mousetap/cocoamousetap.mm
         util/path.h
         util/path.mm
+        util/windowchrome_mac.mm
     )
 
     # MetalVideoWindow (Apple Silicon VideoToolbox + Metal 渲染)

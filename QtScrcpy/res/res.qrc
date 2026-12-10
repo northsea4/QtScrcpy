@@ -4,6 +4,62 @@
         <file>image/videoform/phone-h.png</file>
         <file>image/videoform/phone-v.png</file>
         <file>qss/psblack.css</file>
+        <file>qss/dark.qss</file>
+        <file>qss/light.qss</file>
+        <file>icons/apps.svg</file>
+        <file>icons/back.svg</file>
+        <file>icons/camera.svg</file>
+        <file>icons/check-white.svg</file>
+        <file>icons/check.svg</file>
+        <file>icons/chevron-down-dark.svg</file>
+        <file>icons/chevron-down-light.svg</file>
+        <file>icons/chevron-down.svg</file>
+        <file>icons/chevron-right.svg</file>
+        <file>icons/chevron-up-dark.svg</file>
+        <file>icons/chevron-up-light.svg</file>
+        <file>icons/chevron-up.svg</file>
+        <file>icons/clipboard.svg</file>
+        <file>icons/close.svg</file>
+        <file>icons/folder.svg</file>
+        <file>icons/fullscreen.svg</file>
+        <file>icons/group-control.svg</file>
+        <file>icons/home.svg</file>
+        <file>icons/maximize.svg</file>
+        <file>icons/menu.svg</file>
+        <file>icons/minus-white.svg</file>
+        <file>icons/minus.svg</file>
+        <file>icons/monitor.svg</file>
+        <file>icons/notify.svg</file>
+        <file>icons/panel-left.svg</file>
+        <file>icons/play.svg</file>
+        <file>icons/power.svg</file>
+        <file>icons/refresh.svg</file>
+        <file>icons/restore.svg</file>
+        <file>icons/rotate.svg</file>
+        <file>icons/screen-off.svg</file>
+        <file>icons/screen-on.svg</file>
+        <file>icons/screenshot.svg</file>
+        <file>icons/search.svg</file>
+        <file>icons/settings.svg</file>
+        <file>icons/sliders.svg</file>
+        <file>icons/smartphone-off.svg</file>
+        <file>icons/smartphone.svg</file>
+        <file>icons/status-error.svg</file>
+        <file>icons/status-info.svg</file>
+        <file>icons/status-question.svg</file>
+        <file>icons/status-warning.svg</file>
+        <file>icons/stop.svg</file>
+        <file>icons/terminal.svg</file>
+        <file>icons/torch.svg</file>
+        <file>icons/touch.svg</file>
+        <file>icons/trash.svg</file>
+        <file>icons/usb.svg</file>
+        <file>icons/volume-down.svg</file>
+        <file>icons/volume-up.svg</file>
+        <file>icons/volume.svg</file>
+        <file>icons/wifi.svg</file>
+        <file>icons/zoom-in.svg</file>
+        <file>icons/zoom-out.svg</file>
         <file>qss/psblack/add_bottom.png</file>
         <file>qss/psblack/add_left.png</file>
         <file>qss/psblack/add_right.png</file>
