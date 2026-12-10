@@ -1256,24 +1256,24 @@ void Dialog::initUI()
 
     ui->adbCommandEdt->setMinimumWidth(110);
     ui->adbCommandEdt->setProperty("compact", true);
-    ui->adbCommandEdt->setFixedHeight(26);
+    ui->adbCommandEdt->setFixedHeight(28);
     ui->adbCommandBtn->setText(tr("Execute"));
     ui->adbCommandBtn->setProperty("btnRole", "primary");
     ui->adbCommandBtn->setProperty("compact", true);
-    ui->adbCommandBtn->setFixedHeight(26);
+    ui->adbCommandBtn->setFixedHeight(28);
     ui->adbCommandBtn->setCursor(Qt::PointingHandCursor);
     ui->stopAdbBtn->setText(tr("Terminate"));
     ui->stopAdbBtn->setProperty("compact", true);
-    ui->stopAdbBtn->setFixedHeight(26);
+    ui->stopAdbBtn->setFixedHeight(28);
     ui->stopAdbBtn->setCursor(Qt::PointingHandCursor);
     ui->clearOut->setText(tr("Clear"));
     ui->clearOut->setProperty("compact", true);
-    ui->clearOut->setFixedHeight(26);
+    ui->clearOut->setFixedHeight(28);
     ui->clearOut->setCursor(Qt::PointingHandCursor);
 
     m_adbMaximizeBtn = new QToolButton(m_adbHeaderWidget);
     m_adbMaximizeBtn->setProperty("btnRole", "icon");
-    m_adbMaximizeBtn->setFixedSize(26, 26);
+    m_adbMaximizeBtn->setFixedSize(28, 28);
     m_adbMaximizeBtn->setCursor(Qt::PointingHandCursor);
     m_adbMaximizeBtn->setToolTip(tr("Maximize ADB Panel"));
     connect(m_adbMaximizeBtn, &QToolButton::clicked, this, &Dialog::toggleAdbMaximized);
