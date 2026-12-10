@@ -195,6 +195,12 @@ QToolButton {
     font-weight: 500;
 }
 
+QPushButton[compact="true"],
+QToolButton[compact="true"] {
+    padding: 0px 10px;
+    min-height: 0px;
+}
+
 QPushButton:hover,
 QToolButton:hover {
     background-color: #29303b;
@@ -427,6 +433,11 @@ QLineEdit {
     min-height: 20px;
     selection-background-color: #3b82f6;
     selection-color: #ffffff;
+}
+
+QLineEdit[compact="true"] {
+    padding: 0px 8px;
+    min-height: 0px;
 }
 
 QLineEdit:hover {
