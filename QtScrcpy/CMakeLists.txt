@@ -13,6 +13,22 @@ set(QC_PROJECT_NAME "QtScrcpy")
 # Read version numbers from file
 file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/appversion QC_FILE_VERSION)
 set(QC_PROJECT_VERSION ${QC_FILE_VERSION})
+if(QC_PROJECT_VERSION STREQUAL "0.0.0")
+    find_package(Git QUIET)
+    if(GIT_FOUND)
+        execute_process(
+            COMMAND ${GIT_EXECUTABLE} describe --tags --abbrev=0
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+            RESULT_VARIABLE QC_GIT_TAG_RESULT
+            OUTPUT_VARIABLE QC_GIT_TAG_OUTPUT
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET
+        )
+        if(QC_GIT_TAG_RESULT EQUAL 0 AND QC_GIT_TAG_OUTPUT MATCHES "^v?([0-9]+\\.[0-9]+\\.[0-9]+)")
+            set(QC_PROJECT_VERSION "${CMAKE_MATCH_1}")
+        endif()
+    endif()
+endif()
 
 # Project declare
 project(${QC_PROJECT_NAME} VERSION ${QC_PROJECT_VERSION} LANGUAGES CXX)

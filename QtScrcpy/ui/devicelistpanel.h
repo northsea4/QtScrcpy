@@ -7,7 +7,8 @@
 
 #include "devicelistdelegate.h"
 
-class QAction;
+class QEvent;
+class QFrame;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -54,6 +55,7 @@ signals:
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     enum FilterMode
@@ -82,12 +84,14 @@ private:
     bool m_updatingList;
 
     QWidget *m_filterContainer;
+    QFrame *m_searchBox;
+    QLabel *m_searchIconLabel;
     QLineEdit *m_searchEdit;
-    QAction *m_searchIconAction;
     QPushButton *m_chipAll;
     QPushButton *m_chipMirroring;
     QPushButton *m_chipUsb;
     QPushButton *m_chipWireless;
+    QLabel *m_filterCountLabel;
 
     QStackedWidget *m_stack;
     QLabel *m_emptyIconLabel;

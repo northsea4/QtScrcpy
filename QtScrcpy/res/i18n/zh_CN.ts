@@ -551,6 +551,58 @@
             <source>Wireless Disconnect</source>
             <translation>无线断开</translation>
         </message>
+        <message>
+            <source>%1 devices</source>
+            <translation>%1 台</translation>
+        </message>
+        <message>
+            <source>%1 lines</source>
+            <translation>%1 条</translation>
+        </message>
+        <message>
+            <source>Advanced Display / Virtual Screen</source>
+            <translation>高级显示 / 虚拟副屏</translation>
+        </message>
+        <message>
+            <source>Apple Silicon HW Decode</source>
+            <translation>Apple Silicon 硬件解码</translation>
+        </message>
+        <message>
+            <source>Application Configuration (config.ini)</source>
+            <translation>应用程序配置 (config.ini)</translation>
+        </message>
+        <message>
+            <source>Enable Advanced Display</source>
+            <translation>启用高级显示</translation>
+        </message>
+        <message>
+            <source>FFmpeg Universal Decode</source>
+            <translation>FFmpeg 通用解码</translation>
+        </message>
+        <message>
+            <source>Maximum FPS (0 = Unlimited)</source>
+            <translation>最大帧率 (0 = 无限制)</translation>
+        </message>
+        <message>
+            <source>No device connected</source>
+            <translation>未连接设备</translation>
+        </message>
+        <message>
+            <source>Save Configuration</source>
+            <translation>保存配置</translation>
+        </message>
+        <message>
+            <source>Specify an existing Display ID or create a resizable virtual display</source>
+            <translation>指定独立 Display ID 或创建随窗口缩放的新建虚拟显示器</translation>
+        </message>
+        <message>
+            <source>Target: %1</source>
+            <translation>目标：%1</translation>
+        </message>
+        <message>
+            <source>mDNS applies immediately · OpenGL requires restart</source>
+            <translation>mDNS 保存即生效 · OpenGL 需重启</translation>
+        </message>
     </context>
     <context>
         <name>PresetConfigDialog</name>

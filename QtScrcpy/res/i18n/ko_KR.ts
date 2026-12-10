@@ -551,6 +551,58 @@
             <source>Wireless Disconnect</source>
             <translation>무선 해제</translation>
         </message>
+        <message>
+            <source>%1 devices</source>
+            <translation>%1대</translation>
+        </message>
+        <message>
+            <source>%1 lines</source>
+            <translation>%1줄</translation>
+        </message>
+        <message>
+            <source>Advanced Display / Virtual Screen</source>
+            <translation>고급 디스플레이 / 가상 화면</translation>
+        </message>
+        <message>
+            <source>Apple Silicon HW Decode</source>
+            <translation>Apple Silicon 하드웨어 디코드</translation>
+        </message>
+        <message>
+            <source>Application Configuration (config.ini)</source>
+            <translation>앱 설정 (config.ini)</translation>
+        </message>
+        <message>
+            <source>Enable Advanced Display</source>
+            <translation>고급 디스플레이 사용</translation>
+        </message>
+        <message>
+            <source>FFmpeg Universal Decode</source>
+            <translation>FFmpeg 범용 디코드</translation>
+        </message>
+        <message>
+            <source>Maximum FPS (0 = Unlimited)</source>
+            <translation>최대 FPS (0 = 무제한)</translation>
+        </message>
+        <message>
+            <source>No device connected</source>
+            <translation>연결된 기기 없음</translation>
+        </message>
+        <message>
+            <source>Save Configuration</source>
+            <translation>설정 저장</translation>
+        </message>
+        <message>
+            <source>Specify an existing Display ID or create a resizable virtual display</source>
+            <translation>별도의 Display ID를 지정하거나 창 크기에 맞춰 조절되는 가상 디스플레이를 생성합니다</translation>
+        </message>
+        <message>
+            <source>Target: %1</source>
+            <translation>대상: %1</translation>
+        </message>
+        <message>
+            <source>mDNS applies immediately · OpenGL requires restart</source>
+            <translation>mDNS 즉시 적용 · OpenGL 재시작 필요</translation>
+        </message>
     </context>
     <context>
         <name>PresetConfigDialog</name>

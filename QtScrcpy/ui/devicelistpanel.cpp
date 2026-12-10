@@ -1,7 +1,8 @@
 #include "devicelistpanel.h"
 
 #include <QAbstractItemView>
-#include <QAction>
+#include <QEvent>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -30,12 +31,14 @@ DeviceListPanel::DeviceListPanel(QWidget *parent)
     , m_activeFilter(FilterAll)
     , m_updatingList(false)
     , m_filterContainer(nullptr)
+    , m_searchBox(nullptr)
+    , m_searchIconLabel(nullptr)
     , m_searchEdit(nullptr)
-    , m_searchIconAction(nullptr)
     , m_chipAll(nullptr)
     , m_chipMirroring(nullptr)
     , m_chipUsb(nullptr)
     , m_chipWireless(nullptr)
+    , m_filterCountLabel(nullptr)
     , m_stack(nullptr)
     , m_emptyIconLabel(nullptr)
     , m_emptyRefreshBtn(nullptr)
@@ -71,11 +74,28 @@ void DeviceListPanel::setupUi()
     filterLayout->setContentsMargins(0, 0, 0, 0);
     filterLayout->setSpacing(5);
 
-    m_searchEdit = new QLineEdit(m_filterContainer);
+    // Prototype 1:1 search box wrapper: 14x14 centered icon + borderless QLineEdit
+    m_searchBox = new QFrame(m_filterContainer);
+    m_searchBox->setProperty("searchBox", true);
+    m_searchBox->setProperty("focused", false);
+    m_searchBox->setFixedHeight(26);
+    QHBoxLayout *searchBoxLayout = new QHBoxLayout(m_searchBox);
+    searchBoxLayout->setContentsMargins(8, 0, 6, 0);
+    searchBoxLayout->setSpacing(6);
+
+    m_searchIconLabel = new QLabel(m_searchBox);
+    m_searchIconLabel->setFixedSize(14, 14);
+    m_searchIconLabel->setAlignment(Qt::AlignCenter);
+
+    m_searchEdit = new QLineEdit(m_searchBox);
+    m_searchEdit->setProperty("borderless", true);
     m_searchEdit->setPlaceholderText(tr("Search device name / serial / IP..."));
     m_searchEdit->setClearButtonEnabled(true);
-    m_searchIconAction = m_searchEdit->addAction(QIcon(), QLineEdit::LeadingPosition);
-    filterLayout->addWidget(m_searchEdit);
+    m_searchEdit->installEventFilter(this);
+
+    searchBoxLayout->addWidget(m_searchIconLabel, 0, Qt::AlignVCenter);
+    searchBoxLayout->addWidget(m_searchEdit, 1);
+    filterLayout->addWidget(m_searchBox);
 
     QHBoxLayout *chipLayout = new QHBoxLayout();
     chipLayout->setContentsMargins(0, 0, 0, 0);
@@ -96,11 +116,19 @@ void DeviceListPanel::setupUi()
     m_chipUsb = makeChip(QStringLiteral("USB"), FilterUsb);
     m_chipWireless = makeChip(tr("Wireless"), FilterWireless);
 
+    m_filterCountLabel = new QLabel(QStringLiteral("0/0"), m_filterContainer);
+    m_filterCountLabel->setProperty("textTone", QStringLiteral("dim"));
+    QFont countFont = m_filterCountLabel->font();
+    countFont.setFamily(QStringLiteral("SF Mono, Menlo, Consolas, monospace"));
+    countFont.setPixelSize(11);
+    m_filterCountLabel->setFont(countFont);
+
     chipLayout->addWidget(m_chipAll);
     chipLayout->addWidget(m_chipMirroring);
     chipLayout->addWidget(m_chipUsb);
     chipLayout->addWidget(m_chipWireless);
     chipLayout->addStretch(1);
+    chipLayout->addWidget(m_filterCountLabel, 0, Qt::AlignVCenter);
     filterLayout->addLayout(chipLayout);
 
     m_filterContainer->setVisible(false);
@@ -359,8 +387,8 @@ void DeviceListPanel::refreshTheme()
     ThemeManager &tm = ThemeManager::instance();
     const ThemeTokens &t = tm.tokens();
 
-    if (m_searchIconAction) {
-        m_searchIconAction->setIcon(tm.icon(QStringLiteral("search"), t.textDim, 14));
+    if (m_searchIconLabel) {
+        m_searchIconLabel->setPixmap(tm.pixmap(QStringLiteral("search"), t.textDim, QSize(13, 13)));
     }
     if (m_emptyIconLabel) {
         m_emptyIconLabel->setPixmap(tm.pixmap(QStringLiteral("smartphone-off"), t.textDim, QSize(32, 32)));
@@ -381,6 +409,20 @@ void DeviceListPanel::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
     scheduleFilterVisibilityCheck();
+}
+
+bool DeviceListPanel::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_searchEdit && m_searchBox && event) {
+        if (event->type() == QEvent::FocusIn) {
+            m_searchBox->setProperty("focused", true);
+            ThemeManager::repolish(m_searchBox);
+        } else if (event->type() == QEvent::FocusOut) {
+            m_searchBox->setProperty("focused", false);
+            ThemeManager::repolish(m_searchBox);
+        }
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 bool DeviceListPanel::hasActiveFilter() const
@@ -430,6 +472,9 @@ void DeviceListPanel::applyFilterAndPopulate()
 
     if (m_devices.isEmpty()) {
         m_selectedSerial.clear();
+        if (m_filterCountLabel) {
+            m_filterCountLabel->setText(QStringLiteral("0/0"));
+        }
         m_stack->setCurrentIndex(0);
         m_updatingList = false;
         if (m_selectedSerial != prevSelected) {
@@ -444,6 +489,10 @@ void DeviceListPanel::applyFilterAndPopulate()
         if (matchesFilter(m_devices.at(i), query)) {
             filtered.append(m_devices.at(i));
         }
+    }
+
+    if (m_filterCountLabel) {
+        m_filterCountLabel->setText(QStringLiteral("%1/%2").arg(filtered.size()).arg(m_devices.size()));
     }
 
     if (filtered.isEmpty()) {

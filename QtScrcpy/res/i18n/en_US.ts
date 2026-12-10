@@ -551,6 +551,58 @@
             <source>Wireless Disconnect</source>
             <translation>Wireless Disconnect</translation>
         </message>
+        <message>
+            <source>%1 devices</source>
+            <translation>%1</translation>
+        </message>
+        <message>
+            <source>%1 lines</source>
+            <translation>%1 lines</translation>
+        </message>
+        <message>
+            <source>Advanced Display / Virtual Screen</source>
+            <translation>Advanced Display / Virtual Screen</translation>
+        </message>
+        <message>
+            <source>Apple Silicon HW Decode</source>
+            <translation>Apple Silicon HW Decode</translation>
+        </message>
+        <message>
+            <source>Application Configuration (config.ini)</source>
+            <translation>Application Configuration (config.ini)</translation>
+        </message>
+        <message>
+            <source>Enable Advanced Display</source>
+            <translation>Enable Advanced Display</translation>
+        </message>
+        <message>
+            <source>FFmpeg Universal Decode</source>
+            <translation>FFmpeg Universal Decode</translation>
+        </message>
+        <message>
+            <source>Maximum FPS (0 = Unlimited)</source>
+            <translation>Maximum FPS (0 = Unlimited)</translation>
+        </message>
+        <message>
+            <source>No device connected</source>
+            <translation>No device connected</translation>
+        </message>
+        <message>
+            <source>Save Configuration</source>
+            <translation>Save Configuration</translation>
+        </message>
+        <message>
+            <source>Specify an existing Display ID or create a resizable virtual display</source>
+            <translation>Specify an existing Display ID or create a resizable virtual display</translation>
+        </message>
+        <message>
+            <source>Target: %1</source>
+            <translation>Target: %1</translation>
+        </message>
+        <message>
+            <source>mDNS applies immediately · OpenGL requires restart</source>
+            <translation>mDNS applies immediately · OpenGL requires restart</translation>
+        </message>
     </context>
     <context>
         <name>PresetConfigDialog</name>

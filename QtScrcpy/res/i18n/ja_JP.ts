@@ -551,6 +551,58 @@
             <source>Wireless Disconnect</source>
             <translation>ワイヤレス切断</translation>
         </message>
+        <message>
+            <source>%1 devices</source>
+            <translation>%1 台</translation>
+        </message>
+        <message>
+            <source>%1 lines</source>
+            <translation>%1 件</translation>
+        </message>
+        <message>
+            <source>Advanced Display / Virtual Screen</source>
+            <translation>詳細表示 / 仮想ディスプレイ</translation>
+        </message>
+        <message>
+            <source>Apple Silicon HW Decode</source>
+            <translation>Apple Silicon ハードウェアデコード</translation>
+        </message>
+        <message>
+            <source>Application Configuration (config.ini)</source>
+            <translation>アプリ設定 (config.ini)</translation>
+        </message>
+        <message>
+            <source>Enable Advanced Display</source>
+            <translation>詳細表示を有効にする</translation>
+        </message>
+        <message>
+            <source>FFmpeg Universal Decode</source>
+            <translation>FFmpeg 汎用デコード</translation>
+        </message>
+        <message>
+            <source>Maximum FPS (0 = Unlimited)</source>
+            <translation>最大 FPS (0 = 無制限)</translation>
+        </message>
+        <message>
+            <source>No device connected</source>
+            <translation>未接続</translation>
+        </message>
+        <message>
+            <source>Save Configuration</source>
+            <translation>設定を保存</translation>
+        </message>
+        <message>
+            <source>Specify an existing Display ID or create a resizable virtual display</source>
+            <translation>独立した Display ID を指定するか、ウィンドウ連動の仮想ディスプレイを作成します</translation>
+        </message>
+        <message>
+            <source>Target: %1</source>
+            <translation>対象: %1</translation>
+        </message>
+        <message>
+            <source>mDNS applies immediately · OpenGL requires restart</source>
+            <translation>mDNS は即時反映 · OpenGL は再起動が必要</translation>
+        </message>
     </context>
     <context>
         <name>PresetConfigDialog</name>
