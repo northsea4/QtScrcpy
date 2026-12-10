@@ -197,8 +197,9 @@ QToolButton {
 
 QPushButton[compact="true"],
 QToolButton[compact="true"] {
-    padding: 0px 10px;
-    min-height: 0px;
+    padding: 3px 10px;
+    min-height: 20px;
+    max-height: 20px;
 }
 
 QPushButton:hover,
@@ -436,8 +437,9 @@ QLineEdit {
 }
 
 QLineEdit[compact="true"] {
-    padding: 0px 8px;
-    min-height: 0px;
+    padding: 3px 8px;
+    min-height: 20px;
+    max-height: 20px;
 }
 
 QLineEdit:hover {

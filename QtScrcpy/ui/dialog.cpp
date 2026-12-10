@@ -1231,7 +1231,7 @@ void Dialog::initUI()
     adbCardLayout->setSpacing(0);
 
     m_adbHeaderWidget = new QWidget(m_adbCard);
-    m_adbHeaderWidget->setFixedHeight(36);
+    m_adbHeaderWidget->setFixedHeight(40);
     auto *adbHeaderLayout = new QHBoxLayout(m_adbHeaderWidget);
     adbHeaderLayout->setContentsMargins(8, 0, 8, 0);
     adbHeaderLayout->setSpacing(6);
