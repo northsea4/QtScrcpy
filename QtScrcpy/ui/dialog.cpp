@@ -1038,6 +1038,7 @@ void Dialog::initUI()
     startConfigLayout->setSpacing(0);
 
     m_adbSplitter = new AdbSplitter(Qt::Vertical, startConfigPage);
+    m_adbSplitter->setHandleToolTip(tr("Drag to resize, double-click to toggle"));
     connect(m_adbSplitter, &AdbSplitter::handleDoubleClicked,
             this, &Dialog::onAdbSplitterDoubleClicked);
 
@@ -3668,6 +3669,10 @@ void Dialog::toggleAdbCollapsed()
             applyInitialAdbSplitSizes();
         }
     }
+
+    m_adbSplitter->setHandleToolTip(m_adbCollapsed
+        ? tr("Double-click to expand ADB panel")
+        : tr("Drag to resize, double-click to toggle"));
 
     if (m_adbCollapseBtn) {
         const ThemeTokens &t = ThemeManager::instance().tokens();

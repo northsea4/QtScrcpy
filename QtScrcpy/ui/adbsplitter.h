@@ -3,6 +3,7 @@
 
 #include <QSplitter>
 #include <QSplitterHandle>
+#include <QString>
 
 class QEvent;
 class QMouseEvent;
@@ -45,6 +46,9 @@ public:
     explicit AdbSplitter(QWidget *parent = nullptr);
     explicit AdbSplitter(Qt::Orientation orientation, QWidget *parent = nullptr);
 
+    void setHandleToolTip(const QString &toolTip);
+    QString handleToolTip() const;
+
 signals:
     void handleDoubleClicked();
 
@@ -53,6 +57,7 @@ protected:
 
 private:
     void initSplitter();
+    QString m_handleToolTip;
 };
 
 #endif // ADBSPLITTER_H

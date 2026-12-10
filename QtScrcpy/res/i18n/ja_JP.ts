@@ -384,6 +384,14 @@
             <translation>端末のニックネーム</translation>
         </message>
         <message>
+            <source>Double-click to expand ADB panel</source>
+            <translation>ダブルクリックで ADB パネルを展開</translation>
+        </message>
+        <message>
+            <source>Drag to resize, double-click to toggle</source>
+            <translation>ドラッグでサイズ変更、ダブルクリックで切替</translation>
+        </message>
+        <message>
             <source>Encoder Settings...</source>
             <translation>エンコーダー設定...</translation>
         </message>

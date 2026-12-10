@@ -384,6 +384,14 @@
             <translation>기기 별칭</translation>
         </message>
         <message>
+            <source>Double-click to expand ADB panel</source>
+            <translation>더블클릭하여 ADB 패널 펼치기</translation>
+        </message>
+        <message>
+            <source>Drag to resize, double-click to toggle</source>
+            <translation>드래그하여 크기 조절, 더블클릭으로 전환</translation>
+        </message>
+        <message>
             <source>Encoder Settings...</source>
             <translation>인코더 설정...</translation>
         </message>

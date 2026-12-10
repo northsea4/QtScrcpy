@@ -114,9 +114,27 @@ void AdbSplitter::initSplitter()
     setProperty("compactSplitter", true);
 }
 
+void AdbSplitter::setHandleToolTip(const QString &toolTip)
+{
+    m_handleToolTip = toolTip;
+    for (int i = 0; i < count(); ++i) {
+        if (QSplitterHandle *h = handle(i)) {
+            h->setToolTip(m_handleToolTip);
+        }
+    }
+}
+
+QString AdbSplitter::handleToolTip() const
+{
+    return m_handleToolTip;
+}
+
 QSplitterHandle *AdbSplitter::createHandle()
 {
     AdbSplitterHandle *handle = new AdbSplitterHandle(orientation(), this);
+    if (!m_handleToolTip.isEmpty()) {
+        handle->setToolTip(m_handleToolTip);
+    }
     connect(handle, &AdbSplitterHandle::doubleClicked, this, &AdbSplitter::handleDoubleClicked);
     return handle;
 }

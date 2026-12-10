@@ -384,6 +384,14 @@
             <translation>Device nickname</translation>
         </message>
         <message>
+            <source>Double-click to expand ADB panel</source>
+            <translation>Double-click to expand ADB panel</translation>
+        </message>
+        <message>
+            <source>Drag to resize, double-click to toggle</source>
+            <translation>Drag to resize, double-click to toggle</translation>
+        </message>
+        <message>
             <source>Encoder Settings...</source>
             <translation>Encoder Settings...</translation>
         </message>

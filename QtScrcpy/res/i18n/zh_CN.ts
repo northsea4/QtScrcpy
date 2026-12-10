@@ -384,6 +384,14 @@
             <translation>设备备注名</translation>
         </message>
         <message>
+            <source>Double-click to expand ADB panel</source>
+            <translation>双击展开 ADB 面板</translation>
+        </message>
+        <message>
+            <source>Drag to resize, double-click to toggle</source>
+            <translation>拖动调整高度，双击快速切换</translation>
+        </message>
+        <message>
             <source>Encoder Settings...</source>
             <translation>编码器设置...</translation>
         </message>
