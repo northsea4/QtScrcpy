@@ -57,7 +57,7 @@ jobs:
         uses: jurplel/install-qt-action@v4.1.1
         with:
           version: ${{ matrix.qt-ver }}
-          modules: qtmultimedia qtsvg
+          modules: qtmultimedia
           cached: ${{ steps.cache-qt.outputs.cache-hit }}
       - uses: actions/checkout@v4
         with:
