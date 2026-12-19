@@ -839,6 +839,12 @@
             <translation>画面を常時点灯</translation>
         </message>
         <message>
+            <source>Prevents automatic sleep only while the phone is plugged in. Restart mirroring to apply changes.
+On battery power, use “Keep device active” in Advanced Display.</source>
+            <translation>スマートフォンの外部電源接続中のみ自動スリープを防ぎます。変更を適用するにはミラーリングを再開してください。
+バッテリー駆動時は「高度な表示」の「デバイスをアクティブに維持」を有効にしてください。</translation>
+        </message>
+        <message>
             <source>device name:</source>
             <translatorcomment>デバイス名:</translatorcomment>
             <translation>デバイス名:</translation>

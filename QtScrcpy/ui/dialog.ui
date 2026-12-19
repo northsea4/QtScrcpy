@@ -894,6 +894,10 @@
                 <verstretch>0</verstretch>
                </sizepolicy>
               </property>
+              <property name="toolTip">
+               <string>Prevents automatic sleep only while the phone is plugged in. Restart mirroring to apply changes.
+On battery power, use “Keep device active” in Advanced Display.</string>
+              </property>
               <property name="text">
                <string>stay awake</string>
               </property>

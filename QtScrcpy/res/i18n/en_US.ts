@@ -839,6 +839,12 @@
             <translation>stay awake</translation>
         </message>
         <message>
+            <source>Prevents automatic sleep only while the phone is plugged in. Restart mirroring to apply changes.
+On battery power, use “Keep device active” in Advanced Display.</source>
+            <translation>Prevents automatic sleep only while the phone is plugged in. Restart mirroring to apply changes.
+On battery power, use “Keep device active” in Advanced Display.</translation>
+        </message>
+        <message>
             <source>device name:</source>
             <translatorcomment>device name:</translatorcomment>
             <translation>device name:</translation>

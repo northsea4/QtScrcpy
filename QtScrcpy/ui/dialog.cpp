@@ -1217,6 +1217,10 @@ void Dialog::initUI()
     for (int col = 0; col < 5; ++col) {
         checksGrid->setColumnStretch(col, 1);
     }
+    auto *stayAwakeCheck = ui->stayAwakeCheck;
+    const QString stayAwakeLabel = stayAwakeCheck->text();
+    stayAwakeCheck->setAccessibleName(stayAwakeLabel);
+    stayAwakeCheck->setText(stayAwakeLabel + QStringLiteral(" ?"));
     optionsCardLayout->addLayout(checksGrid);
     topCardsLayout->addWidget(optionsCard);
 

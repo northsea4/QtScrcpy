@@ -839,6 +839,12 @@
             <translation>保持唤醒</translation>
         </message>
         <message>
+            <source>Prevents automatic sleep only while the phone is plugged in. Restart mirroring to apply changes.
+On battery power, use “Keep device active” in Advanced Display.</source>
+            <translation>仅在手机接电时防止自动休眠。更改后需重新投屏。
+使用电池时，可在「高级显示」中启用「保持设备活跃」。</translation>
+        </message>
+        <message>
             <source>device name:</source>
             <translatorcomment>设备名称:</translatorcomment>
             <translation>设备名称:</translation>

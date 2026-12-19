@@ -692,6 +692,10 @@ QCheckBox[checkCard="true"]:checked {
     color: #151b26;
 }
 
+QCheckBox#stayAwakeCheck:checked:enabled {
+    color: #825200;
+}
+
 QCheckBox[checkCard="true"]:disabled {
     background-color: #f1f4f8;
     border-color: #e5eaf2;

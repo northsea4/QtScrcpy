@@ -839,6 +839,12 @@
             <translation>깨어 있기</translation>
         </message>
         <message>
+            <source>Prevents automatic sleep only while the phone is plugged in. Restart mirroring to apply changes.
+On battery power, use “Keep device active” in Advanced Display.</source>
+            <translation>휴대전화가 전원에 연결되어 있을 때만 자동 절전을 방지합니다. 변경 사항을 적용하려면 미러링을 다시 시작하세요.
+배터리 사용 중에는 ‘고급 디스플레이’에서 ‘기기 활성 유지’를 켜세요.</translation>
+        </message>
+        <message>
             <source>device name:</source>
             <translatorcomment>device name:</translatorcomment>
             <translation>장치 이름:</translation>
